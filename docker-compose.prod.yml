@@ -128,7 +128,7 @@ services:
 
   # ==================== EVOLUTION API (WhatsApp) ====================
   evolution-api:
-    image: evoapicloud/evolution-api:3.1.0
+    image: evoapicloud/evolution-api:v2.3.8
     container_name: bizzauto-evolution
     restart: always
     expose:
