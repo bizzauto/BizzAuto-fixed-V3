@@ -82,7 +82,6 @@ function connectToRedis(url: string) {
     },
     enableOfflineQueue: false,
     connectTimeout: 3000,
-    commandTimeout: 3000,
     lazyConnect: true,
   });
 

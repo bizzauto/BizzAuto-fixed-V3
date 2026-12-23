@@ -81,7 +81,6 @@ export async function initRedis(): Promise<IORedis | null> {
       },
       enableOfflineQueue: false,
       connectTimeout: 5000,
-      commandTimeout: 5000,
       lazyConnect: true,
     });
 
