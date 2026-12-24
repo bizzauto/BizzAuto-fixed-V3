@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuthStore } from '../lib/authStore';
 import { useToast } from '../components/Toast';
+import { authFetch } from '../lib/api';
 import {
   Headphones, Plus, Search, Filter, MessageSquare,
   Clock, CheckCircle, AlertCircle, Loader2, Send, X
@@ -60,9 +61,7 @@ export default function SupportTicketsPage() {
       if (filterPriority) params.append('priority', filterPriority);
       if (searchQuery) params.append('search', searchQuery);
 
-      const res = await fetch(`/api/support-tickets?${params}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await authFetch(`/api/support-tickets?${params}`);
       const data = await res.json();
 
       if (data.success) {
@@ -82,11 +81,10 @@ export default function SupportTicketsPage() {
     }
 
     try {
-      const res = await fetch('/api/support-tickets', {
+      const res = await authFetch('/api/support-tickets', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(newTicket),
       });
@@ -110,11 +108,10 @@ export default function SupportTicketsPage() {
 
     setSendingReply(true);
     try {
-      const res = await fetch(`/api/support-tickets/${selectedTicket.id}/replies`, {
+      const res = await authFetch(`/api/support-tickets/${selectedTicket.id}/replies`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ message: replyMessage }),
       });
@@ -124,9 +121,7 @@ export default function SupportTicketsPage() {
         toast.success('Reply sent');
         setReplyMessage('');
         // Refresh ticket
-        const ticketRes = await fetch(`/api/support-tickets/${selectedTicket.id}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const ticketRes = await authFetch(`/api/support-tickets/${selectedTicket.id}`);
         const ticketData = await ticketRes.json();
         if (ticketData.success) {
           setSelectedTicket(ticketData.data);

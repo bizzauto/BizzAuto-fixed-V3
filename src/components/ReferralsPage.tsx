@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuthStore } from '../lib/authStore';
 import { useToast } from '../components/Toast';
+import { authFetch } from '../lib/api';
 import {
   Gift, Copy, Check, Users, TrendingUp, Wallet,
   ArrowUpRight, Loader2, Share2, Award
@@ -45,7 +46,7 @@ export default function ReferralsPage() {
 
   const fetchReferralData = async () => {
     try {
-      const res = await fetch('/api/referrals', {
+      const res = await authFetch('/api/referrals', {
         headers: { Authorization: `Bearer ${token}` },
       });
       const result = await res.json();
@@ -86,7 +87,7 @@ export default function ReferralsPage() {
     }
     setRequestingPayout(true);
     try {
-      const res = await fetch('/api/referrals/payout', {
+      const res = await authFetch('/api/referrals/payout', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

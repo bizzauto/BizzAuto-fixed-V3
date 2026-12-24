@@ -27,9 +27,16 @@ export interface ChannelResolution {
   reason: string;
 }
 
+export interface SendOptions {
+  /** Legacy alias for contactId (callers historically passed contact.id here) */
+  messageId?: string;
+  contactId?: string;
+  useProxy?: boolean;
+}
+
 /**
  * WhatsApp Send Router
- * 
+ *
  * Centralized router for all outbound WhatsApp messages.
  * Prefers Meta Cloud API if configured, falls back to Evolution API.
  * All user-facing sends MUST go through this service.
@@ -39,20 +46,12 @@ export class WhatsAppSendRouter {
   private static CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
   /**
-   * Resolve the best available WhatsApp channel for a business
-   * Priority: Meta Cloud API (if waPhoneNumberId + waAccessToken set) > Evolution API (if integration exists) > null
+   * Resolve all configured channels for a business (bypasses cache).
+   * Priority: Meta Cloud API > Evolution API integration > Evolution env fallback.
    */
-  static async resolveChannel(businessId: string): Promise<ChannelResolution> {
-    // Check cache first
-    const cached = this.channelCache.get(businessId);
-    if (cached && Date.now() - cached.resolvedAt < this.CACHE_TTL) {
-      return {
-        channel: cached.channel.channel,
-        reason: 'cached'
-      };
-    }
+  private static async getAvailableChannels(businessId: string): Promise<Array<{ channel: WhatsAppChannel; reason: string }>> {
+    const available: Array<{ channel: WhatsAppChannel; reason: string }> = [];
 
-    // Check Meta Cloud API config
     const business = await prisma.business.findUnique({
       where: { id: businessId },
       select: {
@@ -63,18 +62,17 @@ export class WhatsAppSendRouter {
     });
 
     if (business?.waPhoneNumberId && business?.waAccessToken) {
-      const channel: WhatsAppChannel = {
-        channel: 'meta',
-        businessId,
-        phoneNumberId: business.waPhoneNumberId,
-        accessToken: decrypt(business.waAccessToken!),
-      };
-      
-      this.channelCache.set(businessId, { channel, resolvedAt: Date.now() });
-      return { channel: 'meta', reason: 'meta_configured' };
+      available.push({
+        channel: {
+          channel: 'meta',
+          businessId,
+          phoneNumberId: business.waPhoneNumberId,
+          accessToken: decrypt(business.waAccessToken!),
+        },
+        reason: 'meta_configured',
+      });
     }
 
-    // Check Evolution API config
     try {
       const integration = await prisma.integration.findFirst({
         where: { businessId, type: 'evolution_api', isActive: true },
@@ -82,107 +80,115 @@ export class WhatsAppSendRouter {
 
       if (integration) {
         const config = integration.config as any;
-        if (config.baseUrl && config.apiKey && config.instanceName) {
-          const channel: WhatsAppChannel = {
-            channel: 'evolution',
-            businessId,
-            baseUrl: config.baseUrl,
-            apiKey: config.apiKey,
-            instanceName: config.instanceName,
-          };
-          
-          this.channelCache.set(businessId, { channel, resolvedAt: Date.now() });
-          return { channel: 'evolution', reason: 'evolution_configured' };
+        if (config?.baseUrl && config?.apiKey && config?.instanceName) {
+          available.push({
+            channel: {
+              channel: 'evolution',
+              businessId,
+              baseUrl: config.baseUrl,
+              apiKey: config.apiKey,
+              instanceName: config.instanceName,
+            },
+            reason: 'evolution_configured',
+          });
         }
       }
     } catch (error) {
       console.error('[WhatsAppSendRouter] Error checking Evolution config:', error);
     }
 
-    // Check env fallback for Evolution
-    if (process.env.EVOLUTION_API_URL && process.env.EVOLUTION_API_KEY) {
-      const channel: WhatsAppChannel = {
-        channel: 'evolution',
-        businessId,
-        baseUrl: process.env.EVOLUTION_API_URL,
-        apiKey: process.env.EVOLUTION_API_KEY,
-        instanceName: process.env.EVOLUTION_INSTANCE_NAME || `biz_${businessId.slice(-8)}`,
-      };
-      
-      this.channelCache.set(businessId, { channel, resolvedAt: Date.now() });
-      return { channel: 'evolution', reason: 'evolution_env_fallback' };
+    if (!available.some(a => a.channel.channel === 'evolution') &&
+        process.env.EVOLUTION_API_URL && process.env.EVOLUTION_API_KEY) {
+      available.push({
+        channel: {
+          channel: 'evolution',
+          businessId,
+          baseUrl: process.env.EVOLUTION_API_URL,
+          apiKey: process.env.EVOLUTION_API_KEY,
+          instanceName: process.env.EVOLUTION_INSTANCE_NAME || `biz_${businessId.slice(-8)}`,
+        },
+        reason: 'evolution_env_fallback',
+      });
     }
 
-    return { channel: null, reason: 'no_channel_configured' };
+    return available;
   }
 
   /**
-   * Send text message via the best available channel
+   * Resolve the best available WhatsApp channel for a business
+   * Priority: Meta Cloud API (if waPhoneNumberId + waAccessToken set) > Evolution API (if integration exists) > null
+   */
+  static async resolveChannel(businessId: string): Promise<ChannelResolution> {
+    const cached = this.channelCache.get(businessId);
+    if (cached && Date.now() - cached.resolvedAt < this.CACHE_TTL) {
+      return {
+        channel: cached.channel.channel,
+        reason: 'cached'
+      };
+    }
+
+    const available = await this.getAvailableChannels(businessId);
+    if (available.length === 0) {
+      return { channel: null, reason: 'no_channel_configured' };
+    }
+
+    this.channelCache.set(businessId, { channel: available[0].channel, resolvedAt: Date.now() });
+    return { channel: available[0].channel.channel, reason: available[0].reason };
+  }
+
+  /**
+   * Send text message via the best available channel, falling back to the other
+   * configured channel when the primary send fails.
    */
   static async sendTextMessage(
     businessId: string,
     to: string,
     message: string,
-    options: { messageId?: string; useProxy?: boolean } = {}
+    options: SendOptions = {}
   ): Promise<SendMessageResult> {
-    const resolution = await this.resolveChannel(businessId);
-    
-    if (!resolution.channel) {
+    const available = await this.getAvailableChannels(businessId);
+
+    if (available.length === 0) {
       const error = 'No WhatsApp channel configured for this business';
       console.error(`[WhatsAppSendRouter] ${error} for business ${businessId}`);
       return { success: false, channel: 'none', error };
     }
 
-    try {
-      if (resolution.channel === 'meta') {
-        return await this.sendViaMeta(businessId, to, message, options);
-      } else {
-        return await this.sendViaEvolution(businessId, to, message);
-      }
-    } catch (error: any) {
-      console.error(`[WhatsAppSendRouter] Send failed via ${resolution.channel}:`, error.message);
-      
-      // Try fallback to other channel if available
-      const fallbackChannel = resolution.channel === 'meta' ? 'evolution' : 'meta';
-      const fallbackResolution = await this.resolveChannel(businessId);
-      
-      // Only try fallback if it's a different channel
-      if (fallbackResolution.channel && fallbackResolution.channel !== resolution.channel) {
-        console.log(`[WhatsAppSendRouter] Attempting fallback to ${fallbackChannel}`);
-        try {
-          if (fallbackChannel === 'meta') {
-            return await this.sendViaMeta(businessId, to, message, options);
-          } else {
-            return await this.sendViaEvolution(businessId, to, message);
-          }
-        } catch (fallbackError: any) {
-          console.error(`[WhatsAppSendRouter] Fallback also failed:`, fallbackError.message);
+    let lastError: any;
+    for (const entry of available) {
+      try {
+        if (entry.channel.channel === 'meta') {
+          return await this.sendViaMeta(entry.channel, businessId, to, message, options);
         }
+        return await this.sendViaEvolution(businessId, to, message);
+      } catch (error: any) {
+        lastError = error;
+        console.error(`[WhatsAppSendRouter] Send failed via ${entry.channel.channel}:`, error.message);
       }
-      
-      return { 
-        success: false, 
-        channel: resolution.channel, 
-        error: error.response?.data?.error?.message || error.message 
-      };
     }
+
+    return {
+      success: false,
+      channel: available[0].channel.channel || 'none',
+      error: lastError?.response?.data?.error?.message || lastError?.message || 'Failed to send message',
+    };
   }
 
   /**
    * Send via Meta Cloud API
    */
   private static async sendViaMeta(
+    channel: WhatsAppChannel,
     businessId: string,
     to: string,
     message: string,
-    options: { messageId?: string; useProxy?: boolean }
+    options: SendOptions
   ): Promise<SendMessageResult> {
-    const cached = this.channelCache.get(businessId);
-    if (!cached?.channel.phoneNumberId || !cached?.channel.accessToken) {
+    if (!channel.phoneNumberId || !channel.accessToken) {
       throw new Error('Meta channel not properly configured');
     }
 
-    const url = `${WHATSAPP_API_BASE}/${cached.channel.phoneNumberId}/messages`;
+    const url = `${WHATSAPP_API_BASE}/${channel.phoneNumberId}/messages`;
     const payload = {
       messaging_product: 'whatsapp',
       to,
@@ -192,7 +198,7 @@ export class WhatsAppSendRouter {
 
     const config: any = {
       headers: {
-        Authorization: `Bearer ${cached.channel.accessToken}`,
+        Authorization: `Bearer ${channel.accessToken}`,
         'Content-Type': 'application/json',
       },
     };
@@ -211,7 +217,7 @@ export class WhatsAppSendRouter {
     await prisma.message.create({
       data: {
         businessId,
-        contactId: options.messageId,
+        contactId: options.contactId ?? options.messageId,
         direction: 'outbound',
         type: 'text',
         content: message,
@@ -259,48 +265,54 @@ export class WhatsAppSendRouter {
     templateName: string,
     language: string = 'en',
     variables: any[] = [],
-    options: { useProxy?: boolean } = {}
+    options: SendOptions & { components?: any[] } = {}
   ): Promise<SendMessageResult> {
-    const resolution = await this.resolveChannel(businessId);
-    
-    if (!resolution.channel) {
+    const available = await this.getAvailableChannels(businessId);
+
+    if (available.length === 0) {
       const error = 'No WhatsApp channel configured for this business';
       return { success: false, channel: 'none', error };
     }
 
-    try {
-      if (resolution.channel === 'meta') {
-        return await this.sendTemplateViaMeta(businessId, to, templateName, language, variables, options);
-      } else {
-        return await this.sendTemplateViaEvolution(businessId, to, templateName, language, variables);
+    let lastError: any;
+    for (const entry of available) {
+      try {
+        if (entry.channel.channel === 'meta') {
+          return await this.sendTemplateViaMeta(
+            entry.channel, businessId, to, templateName, language, variables, options
+          );
+        }
+        return await this.sendTemplateViaEvolution(businessId, to, templateName, language, variables, options.components);
+      } catch (error: any) {
+        lastError = error;
+        console.error(`[WhatsAppSendRouter] Template send failed via ${entry.channel.channel}:`, error.message);
       }
-    } catch (error: any) {
-      console.error(`[WhatsAppSendRouter] Template send failed via ${resolution.channel}:`, error.message);
-      return { 
-        success: false, 
-        channel: resolution.channel, 
-        error: error.response?.data?.error?.message || error.message 
-      };
     }
+
+    return {
+      success: false,
+      channel: available[0].channel.channel || 'none',
+      error: lastError?.response?.data?.error?.message || lastError?.message || 'Failed to send template',
+    };
   }
 
   /**
    * Send template via Meta Cloud API
    */
   private static async sendTemplateViaMeta(
+    channel: WhatsAppChannel,
     businessId: string,
     to: string,
     templateName: string,
     language: string,
     variables: any[],
-    options: { useProxy?: boolean }
+    options: SendOptions & { components?: any[] }
   ): Promise<SendMessageResult> {
-    const cached = this.channelCache.get(businessId);
-    if (!cached?.channel.phoneNumberId || !cached?.channel.accessToken) {
+    if (!channel.phoneNumberId || !channel.accessToken) {
       throw new Error('Meta channel not properly configured');
     }
 
-    const url = `${WHATSAPP_API_BASE}/${cached.channel.phoneNumberId}/messages`;
+    const url = `${WHATSAPP_API_BASE}/${channel.phoneNumberId}/messages`;
     const payload: any = {
       messaging_product: 'whatsapp',
       to,
@@ -308,11 +320,11 @@ export class WhatsAppSendRouter {
       template: {
         name: templateName,
         language: { code: language },
-        components: [],
+        components: options.components || [],
       },
     };
 
-    if (variables.length > 0) {
+    if (variables.length > 0 && !options.components) {
       payload.template.components.push({
         type: 'body',
         parameters: variables.map((v) => ({ type: 'text', text: v })),
@@ -321,7 +333,7 @@ export class WhatsAppSendRouter {
 
     const config: any = {
       headers: {
-        Authorization: `Bearer ${cached.channel.accessToken}`,
+        Authorization: `Bearer ${channel.accessToken}`,
         'Content-Type': 'application/json',
       },
     };
@@ -367,24 +379,41 @@ export class WhatsAppSendRouter {
     to: string,
     templateName: string,
     language: string,
-    variables: any[]
+    variables: any[],
+    components?: any[]
   ): Promise<SendMessageResult> {
     const config = await EvolutionApiService['getConfig'](businessId);
     const formattedNumber = EvolutionApiService['formatPhone'](to);
 
+    // Evolution API v2 uses `name` (not `templateName`) for registered Meta templates
     const response = await axios.post(
       `${config.baseUrl}/message/sendTemplate/${config.instanceName}`,
       {
         number: formattedNumber,
-        templateName,
+        name: templateName,
         language,
-        components: variables.length > 0 ? [{
+        components: components || (variables.length > 0 ? [{
           type: 'body',
           parameters: variables.map(v => ({ type: 'text', text: v }))
-        }] : []
+        }] : []),
       },
       { headers: { apikey: config.apiKey }, timeout: 15000 }
     );
+
+    await prisma.message.create({
+      data: {
+        businessId,
+        direction: 'outbound',
+        type: 'template',
+        content: `Template: ${templateName}`,
+        waMessageId: response.data?.key?.id,
+        status: 'sent',
+      },
+    });
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { totalMessages: { increment: 1 } },
+    });
 
     return {
       success: true,
@@ -404,33 +433,38 @@ export class WhatsAppSendRouter {
     caption?: string,
     options: { delay?: number } = {}
   ): Promise<SendMessageResult> {
-    const resolution = await this.resolveChannel(businessId);
-    
-    if (!resolution.channel) {
+    const available = await this.getAvailableChannels(businessId);
+
+    if (available.length === 0) {
       const error = 'No WhatsApp channel configured for this business';
       return { success: false, channel: 'none', error };
     }
 
-    try {
-      if (resolution.channel === 'meta') {
-        return await this.sendMediaViaMeta(businessId, to, mediaUrl, mediaType, caption, options);
-      } else {
+    let lastError: any;
+    for (const entry of available) {
+      try {
+        if (entry.channel.channel === 'meta') {
+          return await this.sendMediaViaMeta(entry.channel, businessId, to, mediaUrl, mediaType, caption, options);
+        }
         return await this.sendMediaViaEvolution(businessId, to, mediaUrl, mediaType, caption, options);
+      } catch (error: any) {
+        lastError = error;
+        console.error(`[WhatsAppSendRouter] Media send failed via ${entry.channel.channel}:`, error.message);
       }
-    } catch (error: any) {
-      console.error(`[WhatsAppSendRouter] Media send failed via ${resolution.channel}:`, error.message);
-      return { 
-        success: false, 
-        channel: resolution.channel, 
-        error: error.response?.data?.error?.message || error.message 
-      };
     }
+
+    return {
+      success: false,
+      channel: available[0].channel.channel || 'none',
+      error: lastError?.response?.data?.error?.message || lastError?.message || 'Failed to send media',
+    };
   }
 
   /**
    * Send media via Meta Cloud API
    */
   private static async sendMediaViaMeta(
+    channel: WhatsAppChannel,
     businessId: string,
     to: string,
     mediaUrl: string,
@@ -438,12 +472,11 @@ export class WhatsAppSendRouter {
     caption?: string,
     options: { delay?: number } = {}
   ): Promise<SendMessageResult> {
-    const cached = this.channelCache.get(businessId);
-    if (!cached?.channel.phoneNumberId || !cached?.channel.accessToken) {
+    if (!channel.phoneNumberId || !channel.accessToken) {
       throw new Error('Meta channel not properly configured');
     }
 
-    const url = `${WHATSAPP_API_BASE}/${cached.channel.phoneNumberId}/messages`;
+    const url = `${WHATSAPP_API_BASE}/${channel.phoneNumberId}/messages`;
     
     // Meta uses different field names for media types
     const mediaTypeMap: Record<string, string> = {
@@ -466,7 +499,7 @@ export class WhatsAppSendRouter {
 
     const config = {
       headers: {
-        Authorization: `Bearer ${cached.channel.accessToken}`,
+        Authorization: `Bearer ${channel.accessToken}`,
         'Content-Type': 'application/json',
       },
     };
@@ -554,14 +587,16 @@ export class WhatsAppSendRouter {
     });
 
     const resolution = await this.resolveChannel(businessId);
+    const integrationConfigured = !!(integration?.config &&
+      (integration.config as any).baseUrl &&
+      (integration.config as any).apiKey &&
+      (integration.config as any).instanceName);
+    const envConfigured = !!(process.env.EVOLUTION_API_URL && process.env.EVOLUTION_API_KEY);
 
     return {
       ...resolution,
       metaConfigured: !!(business?.waPhoneNumberId && business?.waAccessToken),
-      evolutionConfigured: !!(integration?.config && 
-        (integration.config as any).baseUrl && 
-        (integration.config as any).apiKey && 
-        (integration.config as any).instanceName),
+      evolutionConfigured: integrationConfigured || envConfigured,
     };
   }
 }

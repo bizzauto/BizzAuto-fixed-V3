@@ -18,7 +18,7 @@ export const globalRateLimiter = rateLimit({
 
 /**
  * Auth Rate Limiter - Stricter for login/register
- * 10 attempts per 15 minutes per IP
+ * 10 attempts per 15 minutes per IP — SKIPPED for OWNER and SUPER_ADMIN roles
  */
 export const authRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -27,13 +27,17 @@ export const authRateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   validate: false,
-  skipSuccessfulRequests: true,
-  skip: (req) => req.method === 'GET' || req.method === 'OPTIONS',
+  skip: (req) => {
+    // Skip rate limiting for SUPER_ADMIN and OWNER roles
+    const userRole = (req as any).user?.role;
+    const exemptRoles = ['SUPER_ADMIN', 'OWNER'];
+    return exemptRoles.includes(userRole);
+  },
 });
 
 /**
  * Login Specific Rate Limiter - Very strict
- * 5 failed attempts per 30 minutes
+ * 5 failed attempts per 30 minutes — SKIPPED for SUPER_ADMIN and OWNER roles
  */
 export const loginRateLimiter = rateLimit({
   windowMs: 30 * 60 * 1000,
@@ -42,6 +46,12 @@ export const loginRateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   validate: false,
+  skip: (req) => {
+    // Skip rate limiting for SUPER_ADMIN and OWNER roles
+    const userRole = (req as any).user?.role;
+    const exemptRoles = ['SUPER_ADMIN', 'OWNER'];
+    return exemptRoles.includes(userRole);
+  },
 });
 
 /**

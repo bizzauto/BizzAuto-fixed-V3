@@ -19,6 +19,8 @@ jest.mock('../src/server/db', () => ({
     },
     message: {
       create: jest.fn(),
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
       updateMany: jest.fn(),
     },
     contact: {
@@ -76,6 +78,7 @@ describe('EvolutionApiService', () => {
           instanceName: '',
           baseUrl: '',
           apiKey: '',
+          apiKeyConfigured: false,
           phone: '',
         });
         expect(mockedPrisma.integration.findFirst).toHaveBeenCalledWith({
@@ -101,7 +104,8 @@ describe('EvolutionApiService', () => {
           status: 'connected',
           instanceName: INSTANCE_NAME,
           baseUrl: BASE_URL,
-          apiKey: API_KEY,
+          apiKey: '',
+          apiKeyConfigured: true,
           phone: '',
         });
       });

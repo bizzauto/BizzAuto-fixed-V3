@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuthStore } from '../lib/authStore';
 import { useToast } from '../components/Toast';
+import { authFetch } from '../lib/api';
 import {
   DollarSign, TrendingUp, TrendingDown, Users, CreditCard,
   Loader2, ArrowUpRight, ArrowDownRight, Calendar
@@ -36,7 +37,7 @@ export default function RevenueDashboardPage() {
   const fetchRevenueData = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/analytics/revenue?period=${period}`, {
+      const res = await authFetch(`/api/analytics/revenue?period=${period}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const result = await res.json();

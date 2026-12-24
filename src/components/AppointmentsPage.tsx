@@ -873,7 +873,7 @@ const BookingModal: React.FC<{
             <div>
               <label className="text-xs font-medium text-gray-700 dark:text-gray-300 mb-1 block">Phone</label>
               <input type="text" value={phone} onChange={e => setPhone(e.target.value)}
-                placeholder="+91 98765 43210" className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500" />
+                placeholder="9225513331" className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-blue-500" />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">

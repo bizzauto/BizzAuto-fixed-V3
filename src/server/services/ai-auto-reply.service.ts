@@ -58,19 +58,41 @@ export async function handleIncomingMessage(
       });
     }
 
-    // Store inbound message
-    await prisma.message.create({
-      data: {
-        businessId,
-        contactId: contact.id,
-        direction: 'inbound',
-        type: 'text',
-        content: messageText,
-        status: 'received',
-        waMessageId: messageId || undefined,
-        metadata: { phone: senderPhone },
-      },
-    });
+    // Store inbound message (webhook may already have persisted it with full media metadata)
+    if (!metadata?.skipInboundSave) {
+      if (messageId) {
+        const existing = await prisma.message.findFirst({
+          where: { businessId, waMessageId: messageId },
+          select: { id: true },
+        });
+        if (!existing) {
+          await prisma.message.create({
+            data: {
+              businessId,
+              contactId: contact.id,
+              direction: 'inbound',
+              type: 'text',
+              content: messageText,
+              status: 'received',
+              waMessageId: messageId,
+              metadata: { phone: senderPhone },
+            },
+          });
+        }
+      } else {
+        await prisma.message.create({
+          data: {
+            businessId,
+            contactId: contact.id,
+            direction: 'inbound',
+            type: 'text',
+            content: messageText,
+            status: 'received',
+            metadata: { phone: senderPhone },
+          },
+        });
+      }
+    }
 
     // Update contact activity
     await prisma.contact.update({

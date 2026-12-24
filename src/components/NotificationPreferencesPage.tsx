@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuthStore } from '../lib/authStore';
 import { useToast } from '../components/Toast';
+import { authFetch } from '../lib/api';
 import { Bell, Mail, MessageSquare, Save, Loader2 } from 'lucide-react';
 
 interface NotificationPreferences {
@@ -46,7 +47,7 @@ export default function NotificationPreferencesPage() {
 
   const fetchPreferences = async () => {
     try {
-      const res = await fetch('/api/user/notification-preferences', {
+      const res = await authFetch('/api/user/notification-preferences', {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
@@ -63,7 +64,7 @@ export default function NotificationPreferencesPage() {
   const handleSave = async () => {
     setSaving(true);
     try {
-      const res = await fetch('/api/user/notification-preferences', {
+      const res = await authFetch('/api/user/notification-preferences', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

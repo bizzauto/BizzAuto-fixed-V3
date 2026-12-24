@@ -6,6 +6,7 @@ import {
   BarChart3, ArrowUpRight, Wallet, Handshake
 } from 'lucide-react';
 import { useToast } from './Toast';
+import { authFetch } from '../lib/api';
 
 // ============================================================
 // TYPES
@@ -168,9 +169,7 @@ const ClientPortal: React.FC = () => {
     try {
       const params: any = { page: portalPagination.page, limit: portalPagination.limit };
       if (adminSearch) params.search = adminSearch;
-      const res = await fetch(`/api/client-portal?${new URLSearchParams(params)}`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-      });
+      const res = await authFetch(`/api/client-portal?${new URLSearchParams(params)}`);
       const json = await res.json();
       if (json.success) {
         setPortals(json.data.portals);
@@ -196,9 +195,7 @@ const ClientPortal: React.FC = () => {
     try {
       const params: any = { limit: 100 };
       if (search) params.search = search;
-      const res = await fetch(`/api/contacts?${new URLSearchParams(params)}`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-      });
+      const res = await authFetch(`/api/contacts?${new URLSearchParams(params)}`);
       const json = await res.json();
       const list = json.data?.contacts || json.data || [];
       setContacts(Array.isArray(list) ? list : []);
@@ -220,11 +217,10 @@ const ClientPortal: React.FC = () => {
     }
     setCreating(true);
     try {
-      const res = await fetch('/api/client-portal', {
+      const res = await authFetch('/api/client-portal', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
         },
         body: JSON.stringify({ contactId: selectedContactId, permissions: selectedPermissions }),
       });
@@ -251,11 +247,10 @@ const ClientPortal: React.FC = () => {
 
   const handleToggleActive = async (portal: PortalEntry) => {
     try {
-      const res = await fetch(`/api/client-portal/${portal.id}`, {
+      const res = await authFetch(`/api/client-portal/${portal.id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
         },
         body: JSON.stringify({ isActive: !portal.isActive }),
       });
@@ -276,11 +271,10 @@ const ClientPortal: React.FC = () => {
   const handleUpdatePermissions = async () => {
     if (!editingPortal) return;
     try {
-      const res = await fetch(`/api/client-portal/${editingPortal.id}`, {
+      const res = await authFetch(`/api/client-portal/${editingPortal.id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token')}`,
         },
         body: JSON.stringify({ permissions: selectedPermissions }),
       });
@@ -302,7 +296,7 @@ const ClientPortal: React.FC = () => {
   const handleRegenerateToken = async (portal: PortalEntry) => {
     setRegeneratingId(portal.id);
     try {
-      const res = await fetch(`/api/client-portal/${portal.id}/regenerate-token`, {
+      const res = await authFetch(`/api/client-portal/${portal.id}/regenerate-token`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
       });
@@ -375,7 +369,7 @@ const ClientPortal: React.FC = () => {
     }
     setClientLogging(true);
     try {
-      const res = await fetch('/api/client-portal/p/login', {
+      const res = await authFetch('/api/client-portal/p/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token }),
@@ -422,7 +416,7 @@ const ClientPortal: React.FC = () => {
     if (!t) return;
     setClientLoading(true);
     try {
-      const res = await fetch('/api/client-portal/p/dashboard', {
+      const res = await authFetch('/api/client-portal/p/dashboard', {
         headers: { Authorization: `Bearer ${t}` },
       });
       const json = await res.json();
@@ -449,9 +443,7 @@ const ClientPortal: React.FC = () => {
     try {
       const params: any = {};
       if (status) params.status = status;
-      const res = await fetch(`/api/client-portal/p/invoices?${new URLSearchParams(params)}`, {
-        headers: { Authorization: `Bearer ${clientToken}` },
-      });
+      const res = await authFetch(`/api/client-portal/p/invoices?${new URLSearchParams(params)}`);
       const json = await res.json();
       if (json.success) {
         setInvoices(json.data.invoices || []);
@@ -473,9 +465,7 @@ const ClientPortal: React.FC = () => {
     try {
       const params: any = {};
       if (status) params.status = status;
-      const res = await fetch(`/api/client-portal/p/appointments?${new URLSearchParams(params)}`, {
-        headers: { Authorization: `Bearer ${clientToken}` },
-      });
+      const res = await authFetch(`/api/client-portal/p/appointments?${new URLSearchParams(params)}`);
       const json = await res.json();
       if (json.success) {
         setAppointments(json.data.appointments || []);
@@ -495,9 +485,7 @@ const ClientPortal: React.FC = () => {
     if (!clientToken) return;
     setDealLoading(true);
     try {
-      const res = await fetch('/api/client-portal/p/deals', {
-        headers: { Authorization: `Bearer ${clientToken}` },
-      });
+      const res = await authFetch(`/api/client-portal/p/deals`);
       const json = await res.json();
       if (json.success) {
         setDeals(json.data.deal || null);

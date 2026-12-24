@@ -1,5 +1,6 @@
 import { Queue, Worker, Job } from 'bullmq';
 import { WhatsAppService } from '../services/whatsapp.service.js';
+import { WhatsAppSendRouter } from '../services/whatsapp-send-router.service.js';
 import { EmailService } from '../services/email.service.js';
 import { GoogleSheetsService } from '../services/google-sheets.service.js';
 import { LeadCaptureService } from '../services/lead-capture.service.js';
@@ -75,19 +76,19 @@ whatsappWorker = new Worker(
         let result;
         if (scheduled.type === 'text') {
 
-          result = await WhatsAppService.sendTextMessage(businessId, scheduled.phone, scheduled.content || '', {
-            messageId: scheduled.contactId || undefined,
+          result = await WhatsAppSendRouter.sendTextMessage(businessId, scheduled.phone, scheduled.content || '', {
+            contactId: scheduled.contactId,
           });
         } else if (scheduled.type === 'template') {
 
-          result = await WhatsAppService.sendTemplate(
+          result = await WhatsAppSendRouter.sendTemplate(
             businessId, scheduled.phone, scheduled.templateName || '',
             scheduled.templateLanguage || 'en',
             (scheduled.templateVars as unknown as string[]) || [],
           );
         } else if (scheduled.type === 'media') {
 
-          result = await WhatsAppService.sendMedia(
+          result = await WhatsAppSendRouter.sendMedia(
             businessId, scheduled.phone,
             scheduled.mediaUrl || '', (scheduled.mediaType || 'image') as 'image' | 'video' | 'document' | 'audio',
             scheduled.content || undefined,
@@ -100,9 +101,31 @@ whatsappWorker = new Worker(
             status: 'sent',
             sentAt: new Date(),
 
-            waMessageId: result?.messages?.[0]?.id || result?.messageId,
+            waMessageId: result?.messageId,
           },
         });
+
+        // idempotent upsert: only create if not already saved by router
+        const existing = await prisma.message.findFirst({
+          where: { businessId, waMessageId: result?.messageId },
+        });
+        if (!existing) {
+          await prisma.message.create({
+            data: {
+              businessId,
+              direction: scheduled.type === 'template' ? 'template' : 'outbound',
+              type: scheduled.type || 'text',
+              content: scheduled.content || scheduled.templateName || '',
+              ...(scheduled.type === 'template' && { templateName: scheduled.templateName, templateLanguage: scheduled.templateLanguage || 'en' }),
+              status: 'sent',
+              waMessageId: result?.messageId || undefined,
+            },
+          });
+          await prisma.business.update({
+            where: { id: businessId },
+            data: { totalMessages: { increment: 1 } },
+          });
+        }
 
         return { success: true, scheduledMessageId };
       } catch (error: any) {

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuthStore } from '../lib/authStore';
 import { useToast } from '../components/Toast';
+import { authFetch } from '../lib/api';
 import {
   Webhook, Plus, Trash2, Edit, TestTube, CheckCircle,
   XCircle, Loader2, X, Copy, Check, Globe
@@ -55,7 +56,7 @@ export default function WebhooksPage() {
 
   const fetchWebhooks = async () => {
     try {
-      const res = await fetch('/api/webhooks', {
+      const res = await authFetch('/api/webhooks', {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
@@ -80,11 +81,10 @@ export default function WebhooksPage() {
     }
 
     try {
-      const res = await fetch('/api/webhooks', {
+      const res = await authFetch('/api/webhooks', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(formData),
       });
@@ -106,11 +106,10 @@ export default function WebhooksPage() {
     if (!editingWebhook) return;
 
     try {
-      const res = await fetch(`/api/webhooks/${editingWebhook.id}`, {
+      const res = await authFetch(`/api/webhooks/${editingWebhook.id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(formData),
       });
@@ -132,7 +131,7 @@ export default function WebhooksPage() {
     if (!confirm('Delete this webhook?')) return;
 
     try {
-      const res = await fetch(`/api/webhooks/${id}`, {
+      const res = await authFetch(`/api/webhooks/${id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });

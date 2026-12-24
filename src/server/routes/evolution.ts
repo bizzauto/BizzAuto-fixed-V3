@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { EvolutionApiService } from '../services/evolution.service.js';
+import { safeEqual } from './whatsapp.js';
 import { authenticate, AuthRequest } from '../middleware/auth.js';
 
 const router = Router();
@@ -248,7 +249,7 @@ router.post('/check-number', authenticate, async (req: any, res: any) => {
 router.post('/webhook/:businessId', async (req: any, res: any) => {
   try {
     const webhookSecret = req.headers['x-webhook-secret'] || req.query.secret;
-    if (webhookSecret !== process.env.EVOLUTION_WEBHOOK_SECRET) {
+    if (!safeEqual(webhookSecret, process.env.EVOLUTION_WEBHOOK_SECRET!)) {
       return res.status(401).json({ success: false, error: 'Unauthorized' });
     }
 

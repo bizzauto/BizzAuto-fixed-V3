@@ -229,25 +229,43 @@ export class EvolutionApiService {
       console.log(`[Evolution] Delete ${resolvedInstanceName} (may not exist): ${e?.response?.status || e.message}`);
     }
 
-    // Also clean up any OTHER stale instances for this business
+    // Also clean up any OTHER stale instances belonging to THIS business only.
+    // Evolution API is shared across tenants, so never delete arbitrary instances
+    // returned by the global /instance/fetchInstances endpoint.
     try {
-      const allInstances = await axios.get(
-        `${config.baseUrl}/instance/fetchInstances`,
-        { headers: { apikey: config.apiKey }, timeout: 10000 }
-      );
-      const staleInstances = (allInstances.data || []).filter((inst: any) => 
-        inst.name !== resolvedInstanceName && 
-        inst.connectionStatus !== 'open' &&
-        inst._count?.Message === 0
-      );
-      for (const stale of staleInstances.slice(0, 5)) {
-        try {
-          await axios.delete(
-            `${config.baseUrl}/instance/delete/${stale.name}`,
-            { headers: { apikey: config.apiKey }, timeout: 5000 }
-          );
-          console.log(`[Evolution] Cleaned stale instance: ${stale.name}`);
-        } catch {}
+      const businessIntegrations = await prisma.integration.findMany({
+        where: { type: 'evolution_api', businessId },
+        select: { config: true },
+      });
+      const ownedInstanceNames = new Set<string>();
+      for (const integration of businessIntegrations) {
+        const name = (integration.config as any)?.instanceName;
+        if (name) ownedInstanceNames.add(name);
+      }
+      if (process.env.EVOLUTION_INSTANCE_NAME) {
+        ownedInstanceNames.add(process.env.EVOLUTION_INSTANCE_NAME);
+      }
+      ownedInstanceNames.delete(resolvedInstanceName);
+
+      if (ownedInstanceNames.size > 0) {
+        const allInstances = await axios.get(
+          `${config.baseUrl}/instance/fetchInstances`,
+          { headers: { apikey: config.apiKey }, timeout: 10000 }
+        );
+        const staleInstances = (Array.isArray(allInstances.data) ? allInstances.data : []).filter((inst: any) =>
+          ownedInstanceNames.has(inst.name) &&
+          inst.connectionStatus !== 'open' &&
+          inst._count?.Message === 0
+        );
+        for (const stale of staleInstances.slice(0, 5)) {
+          try {
+            await axios.delete(
+              `${config.baseUrl}/instance/delete/${stale.name}`,
+              { headers: { apikey: config.apiKey }, timeout: 5000 }
+            );
+            console.log(`[Evolution] Cleaned stale instance: ${stale.name}`);
+          } catch {}
+        }
       }
     } catch {}
 
@@ -722,7 +740,17 @@ try {
       case 'MESSAGES_UPSERT': {
         const msg = payload.data;
         if (msg.key?.fromMe) return;
-        const from = msg.key?.remoteJid?.replace('@s.whatsapp.net', '') || '';
+        const waMessageId = msg.key?.id || '';
+        // Evolution retries webhooks; dedupe by WhatsApp message ID
+        if (waMessageId) {
+          const existing = await prisma.message.findFirst({
+            where: { businessId, waMessageId },
+            select: { id: true },
+          });
+          if (existing) return;
+        }
+        const from = (msg.key?.remoteJid || '')
+          .replace(/@(s\.whatsapp\.net|g\.us|lid)$/, '') || '';
         const content = msg.message?.conversation || msg.message?.extendedTextMessage?.text || msg.message?.imageMessage?.caption || msg.message?.videoMessage?.caption || '';
         if (!content && !msg.message?.imageMessage && !msg.message?.audioMessage) return;
 
@@ -759,8 +787,15 @@ try {
   // ==================== HELPERS ====================
 
   private static formatPhone(phone: string): string {
-    let cleaned = phone.replace(/\D/g, '');
-    if (cleaned.length === 10) cleaned = `91${cleaned}`;
+    // Strip WhatsApp JID suffixes before extracting digits
+    const normalized = (phone || '').replace(/@(s\.whatsapp\.net|g\.us|lid)$/i, '');
+    let cleaned = normalized.replace(/^00/, '').replace(/\D/g, '');
+    // Only apply the configured default country dial code to bare 10-digit numbers.
+    // Numbers that already include a country code are preserved as-is.
+    if (cleaned.length === 10) {
+      const defaultCountryCode = (process.env.WHATSAPP_DEFAULT_COUNTRY_CODE || '91').replace(/\D/g, '');
+      cleaned = `${defaultCountryCode}${cleaned}`;
+    }
     return cleaned;
   }
 
@@ -773,25 +808,49 @@ try {
   }
 
   static async saveConfig(businessId: string, config: { baseUrl: string; apiKey: string; instanceName?: string; phone?: string }): Promise<void> {
+    // The public config endpoint never returns the real apiKey. Preserve the
+    // stored/env key when the client submits an empty or masked value.
+    let apiKey = config.apiKey;
+    if (!apiKey || apiKey.includes('•')) {
+      const existing = await prisma.integration.findFirst({ where: { id: `evo_${businessId}` } });
+      apiKey = (existing?.config as any)?.apiKey || process.env.EVOLUTION_API_KEY || '';
+    }
+    const savedConfig = { ...config, apiKey, instanceName: config.instanceName || `biz_${businessId.slice(-8)}`, phone: config.phone || '', status: 'disconnected' };
     await prisma.integration.upsert({
       where: { id: `evo_${businessId}` },
-      create: { id: `evo_${businessId}`, businessId, type: 'evolution_api', name: 'Evolution API', config: { ...config, instanceName: config.instanceName || `biz_${businessId.slice(-8)}`, phone: config.phone || '', status: 'disconnected' }, isActive: true },
-      update: { config: { ...config, instanceName: config.instanceName || `biz_${businessId.slice(-8)}`, phone: config.phone || '', status: 'disconnected' }, isActive: true },
+      create: { id: `evo_${businessId}`, businessId, type: 'evolution_api', name: 'Evolution API', config: savedConfig, isActive: true },
+      update: { config: savedConfig, isActive: true },
     });
   }
 
-  static async getPublicConfig(businessId: string): Promise<{ configured: boolean; status: string; instanceName: string; baseUrl: string; apiKey: string; phone: string }> {
+  static async getPublicConfig(businessId: string): Promise<{ configured: boolean; status: string; instanceName: string; baseUrl: string; apiKey: string; apiKeyConfigured: boolean; phone: string }> {
     const integration = await prisma.integration.findFirst({ where: { businessId, type: 'evolution_api' } });
     if (integration) {
       const config = integration.config as any;
-      return { configured: true, status: config.status || 'disconnected', instanceName: config.instanceName || '', baseUrl: config.baseUrl || '', apiKey: config.apiKey || '', phone: config.phone || '' };
+      return {
+        configured: true,
+        status: config.status || 'disconnected',
+        instanceName: config.instanceName || '',
+        baseUrl: config.baseUrl || '',
+        apiKey: '', // never expose the secret to the browser
+        apiKeyConfigured: !!config.apiKey,
+        phone: config.phone || '',
+      };
     }
     const envBaseUrl = process.env.EVOLUTION_API_URL;
     const envApiKey = process.env.EVOLUTION_API_KEY;
     if (envBaseUrl && envApiKey) {
-      return { configured: true, status: 'disconnected', instanceName: process.env.EVOLUTION_INSTANCE_NAME || `biz_${businessId.slice(-8)}`, baseUrl: envBaseUrl, apiKey: envApiKey, phone: '' };
+      return {
+        configured: true,
+        status: 'disconnected',
+        instanceName: process.env.EVOLUTION_INSTANCE_NAME || `biz_${businessId.slice(-8)}`,
+        baseUrl: envBaseUrl,
+        apiKey: '',
+        apiKeyConfigured: true,
+        phone: '',
+      };
     }
-    return { configured: false, status: 'disconnected', instanceName: '', baseUrl: '', apiKey: '', phone: '' };
+    return { configured: false, status: 'disconnected', instanceName: '', baseUrl: '', apiKey: '', apiKeyConfigured: false, phone: '' };
   }
 }
 

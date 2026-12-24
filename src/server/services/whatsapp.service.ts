@@ -574,7 +574,10 @@ export class WhatsAppService {
       .update(payload)
       .digest('hex');
 
-    return signature === `sha256=${expected}`;
+    const bufA = Buffer.from(signature);
+    const bufB = Buffer.from(`sha256=${expected}`);
+    if (bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
   }
 }
 

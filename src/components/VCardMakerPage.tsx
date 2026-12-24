@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { CreditCard, Plus, Eye, Edit3, Trash2, Share2, Smartphone, Palette, Link as LinkIcon, Phone, Mail, Globe, MapPin, Copy, Check, X, ExternalLink, Loader2, AlertCircle } from 'lucide-react';
 import { useToast } from './Toast';
+import { authFetch } from '../lib/api';
 
 interface VCard {
   id: string;
@@ -47,7 +48,7 @@ export default function VCardMakerPage() {
   const loadCards = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/vcard');
+      const res = await authFetch('/api/vcard');
       const data = await res.json();
       if (data.success) setCards(data.data.cards);
     } catch { toast.error('Failed to load vCards'); }
@@ -62,7 +63,7 @@ export default function VCardMakerPage() {
     try {
       setSaving(true);
       const tmpl = templates.find(t => t.id === newCard.template);
-      const res = await fetch('/api/vcard', {
+      const res = await authFetch('/api/vcard', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...newCard, color: tmpl?.accent || '#2563eb', socialLinks: [] }),
@@ -80,7 +81,7 @@ export default function VCardMakerPage() {
 
   const deleteCard = async (id: string) => {
     try {
-      const res = await fetch(`/api/vcard/${id}`, { method: 'DELETE' });
+      const res = await authFetch(`/api/vcard/${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (data.success) {
         setCards(prev => prev.filter(c => c.id !== id));
@@ -91,7 +92,7 @@ export default function VCardMakerPage() {
 
   const updateCard = async (id: string, updates: Partial<VCard>) => {
     try {
-      const res = await fetch(`/api/vcard/${id}`, {
+      const res = await authFetch(`/api/vcard/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updates),

@@ -314,7 +314,7 @@ const AdmissionForm: React.FC = () => {
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Phone Number *</label>
                 <input type="tel" value={form.phone} onChange={(e) => handleChange('phone', e.target.value)}
                   className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-800 dark:text-white"
-                  placeholder="+91 98765 43210" required />
+                  placeholder="9225513331" required />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Alternate Phone</label>
@@ -473,7 +473,7 @@ const AdmissionForm: React.FC = () => {
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Contact Phone *</label>
                 <input type="tel" value={form.contactPersonPhone} onChange={(e) => handleChange('contactPersonPhone', e.target.value)}
                   className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-800 dark:text-white"
-                  placeholder="+91 98765 43210" required />
+                  placeholder="9225513331" required />
               </div>
             </div>
           </div>

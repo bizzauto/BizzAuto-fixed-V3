@@ -2,7 +2,7 @@
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../lib/authStore';
 import { useToast } from '../components/Toast';
-import { businessAPI, authAPI, settingsAPI } from '../lib/api';
+import { businessAPI, authAPI, settingsAPI, authFetch } from '../lib/api';
 import TwoFactorSetupModal from './TwoFactorSetupModal';
 import { Save, Building, Phone, Mail, MapPin, Globe, Clock, Palette, Image, Shield, Lock, Loader2, ArrowRight, ExternalLink } from 'lucide-react';
 
@@ -44,7 +44,7 @@ export default function SettingsPage() {
     const fetch2FAStatus = async () => {
       try {
         const token = localStorage.getItem('token');
-        const response = await fetch('/api/two-factor/status', {
+        const response = await authFetch('/api/two-factor/status', {
           headers: { Authorization: `Bearer ${token}` },
         });
         const data = await response.json();
@@ -84,11 +84,10 @@ export default function SettingsPage() {
     setLoading(true);
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch('/api/two-factor/disable', {
+      const response = await authFetch('/api/two-factor/disable', {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ password: disablePassword }),
       });
@@ -804,11 +803,10 @@ function AccountDeletionSection() {
     try {
       const token = localStorage.getItem('token');
       const csrfToken = localStorage.getItem('csrfToken');
-      const response = await fetch('/api/user/delete-account', {
+      const response = await authFetch('/api/user/delete-account', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
           ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
         },
         body: JSON.stringify({ password, confirmText }),

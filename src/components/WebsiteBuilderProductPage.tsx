@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Globe, Plus, Eye, Edit3, Trash2, Smartphone, Monitor, ArrowRight, Copy, Check, Layout, Loader2 } from 'lucide-react';
 import { useToast } from './Toast';
+import { authFetch } from '../lib/api';
 
 interface Website {
   id: string;
@@ -59,7 +60,7 @@ export default function WebsiteBuilderProductPage() {
   const loadWebsites = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/websites');
+      const res = await authFetch('/api/websites');
       const data = await res.json();
       if (data.success) setWebsites(data.data.websites);
     } catch { toast.error('Failed to load websites'); }
@@ -73,7 +74,7 @@ export default function WebsiteBuilderProductPage() {
     if (!newSite.name.trim()) { toast.error('Name is required'); return; }
     try {
       setSaving(true);
-      const res = await fetch('/api/websites', {
+      const res = await authFetch('/api/websites', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: newSite.name, slug: newSite.slug, template: newSite.template, blocks: [] }),
@@ -91,7 +92,7 @@ export default function WebsiteBuilderProductPage() {
 
   const deleteWebsite = async (id: string) => {
     try {
-      const res = await fetch(`/api/websites/${id}`, { method: 'DELETE' });
+      const res = await authFetch(`/api/websites/${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (data.success) {
         setWebsites(prev => prev.filter(w => w.id !== id));
@@ -102,7 +103,7 @@ export default function WebsiteBuilderProductPage() {
 
   const publishWebsite = async (id: string) => {
     try {
-      const res = await fetch(`/api/websites/${id}/publish`, { method: 'POST' });
+      const res = await authFetch(`/api/websites/${id}/publish`, { method: 'POST' });
       const data = await res.json();
       if (data.success) {
         setWebsites(prev => prev.map(w => w.id === id ? { ...w, status: 'published' } : w));
@@ -114,7 +115,7 @@ export default function WebsiteBuilderProductPage() {
   const saveWebsiteBlocks = async (id: string) => {
     try {
       setSaving(true);
-      const res = await fetch(`/api/websites/${id}`, {
+      const res = await authFetch(`/api/websites/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ blocks: selectedBlocks }),

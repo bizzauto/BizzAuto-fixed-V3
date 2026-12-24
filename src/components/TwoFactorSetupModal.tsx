@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useToast } from './Toast';
+import { authFetch } from '../lib/api';
 import { X, QrCode, Lock, Shield, Copy, Check, Key, AlertTriangle } from 'lucide-react';
 
 interface TwoFactorSetupModalProps {
@@ -30,7 +31,7 @@ export default function TwoFactorSetupModal({ isOpen, onClose, onComplete }: Two
     setIsLoading(true);
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch('/api/two-factor/setup', {
+      const response = await authFetch('/api/two-factor/setup', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -60,7 +61,7 @@ export default function TwoFactorSetupModal({ isOpen, onClose, onComplete }: Two
     setIsLoading(true);
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch('/api/two-factor/verify', {
+      const response = await authFetch('/api/two-factor/verify', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,

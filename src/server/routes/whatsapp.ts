@@ -5,13 +5,46 @@ import { prisma } from '../db.js';
 import { authenticate, requireBusinessOwner, AuthRequest } from '../middleware/auth.js';
 import { checkMessageLimit } from '../middleware/planLimits.js';
 import { WhatsAppSendRouter } from '../services/whatsapp-send-router.service.js';
+import { WhatsAppService } from '../services/whatsapp.service.js';
 import axios from 'axios';
+import crypto from 'crypto';
 import { encrypt, decrypt } from '../utils/auth.js';
 
 const router = Router();
 
 // WhatsApp API base URL
 const WHATSAPP_API_BASE = 'https://graph.facebook.com/v18.0';
+
+export function safeEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+// Sign OAuth state so the callback cannot be forged with an arbitrary businessId
+function signOAuthState(businessId: string): string {
+  const payload = Buffer.from(JSON.stringify({ businessId, ts: Date.now() })).toString('base64url');
+  const secret = process.env.META_APP_SECRET || '';
+  const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyOAuthState(state: string): string | null {
+  const parts = state.split('.');
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
+  const secret = process.env.META_APP_SECRET || '';
+  const expected = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+  if (!safeEqual(sig, expected)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
+    if (!data.businessId || Date.now() - data.ts > 5 * 60 * 1000) return null;
+    return data.businessId;
+  } catch {
+    return null;
+  }
+}
 
 // Helper to get business WhatsApp credentials
 async function getWhatsAppCredentials(businessId: string) {
@@ -53,7 +86,7 @@ router.get('/webhook/:businessId', async (req: TypedRequest, res: Response) => {
       return res.status(404).send('Business not found');
     }
 
-    if (verifyToken === business.waWebhookSecret) {
+    if (safeEqual(verifyToken, business.waWebhookSecret)) {
       console.log(`[WhatsApp] Webhook verified for business ${businessId}`);
       return res.send(challenge);
     }
@@ -65,13 +98,12 @@ router.get('/webhook/:businessId', async (req: TypedRequest, res: Response) => {
   }
 });
 
-// WhatsApp webhook endpoint (public)
+// WhatsApp webhook endpoint (public — authenticated via HMAC signature or shared secret)
 router.post('/webhook/:businessId', async (req: TypedRequest, res: Response) => {
   try {
     const { businessId } = req.params;
     const body = req.body;
 
-    // Verify webhook
     const business = await prisma.business.findUnique({
       where: { id: businessId },
     });
@@ -80,19 +112,24 @@ router.post('/webhook/:businessId', async (req: TypedRequest, res: Response) => 
       return res.status(401).json({ error: 'Unauthorized - webhook not configured' });
     }
 
-    // Handle verification (for Meta webhook setup) — GET request
-    if (req.query['hub.verify_token']) {
-      if (req.query['hub.verify_token'] === business.waWebhookSecret) {
-        return res.send(req.query['hub.challenge']);
-      }
-      return res.status(403).send('Verification failed');
-    }
-
-    // For POST (incoming messages), verify webhook secret via query param or header
+    const signature = req.headers['x-hub-signature-256'] as string | undefined;
     const requestSecret = (req.query['secret'] as string) || (req.headers['x-webhook-secret'] as string);
-    if (requestSecret && requestSecret !== business.waWebhookSecret) {
-      console.warn(`[WhatsApp] Rejected webhook with invalid secret for business ${businessId}`);
-      return res.status(403).json({ error: 'Invalid webhook secret' });
+
+    // Meta sends X-Hub-Signature-256 (HMAC-SHA256 over the raw request body).
+    if (signature) {
+      const rawBody = (req as any).rawBody || JSON.stringify(body);
+      if (!WhatsAppService.verifyWebhookSignature(rawBody, signature, business.waWebhookSecret)) {
+        console.warn(`[WhatsApp] Rejected webhook with invalid signature for business ${businessId}`);
+        return res.status(403).json({ error: 'Invalid webhook signature' });
+      }
+    } else if (requestSecret) {
+      if (!safeEqual(requestSecret, business.waWebhookSecret)) {
+        console.warn(`[WhatsApp] Rejected webhook with invalid secret for business ${businessId}`);
+        return res.status(403).json({ error: 'Invalid webhook secret' });
+      }
+    } else {
+      console.warn(`[WhatsApp] Rejected unauthenticated webhook for business ${businessId}`);
+      return res.status(401).json({ error: 'Missing webhook signature' });
     }
 
     // Process incoming messages
@@ -102,8 +139,17 @@ router.post('/webhook/:businessId', async (req: TypedRequest, res: Response) => 
 
     if (value?.messages) {
       for (const message of value.messages) {
+        // Idempotency: Meta may deliver the same webhook more than once
+        if (message.id) {
+          const alreadyProcessed = await prisma.message.findFirst({
+            where: { businessId, waMessageId: message.id },
+            select: { id: true },
+          });
+          if (alreadyProcessed) continue;
+        }
+
         const senderPhone = message.from;
-        
+
         // Find or create contact
         let contact = await prisma.contact.findFirst({
           where: {
@@ -111,8 +157,6 @@ router.post('/webhook/:businessId', async (req: TypedRequest, res: Response) => 
             phone: senderPhone,
           },
         });
-
-        let isNewContact = false;
 
         if (!contact) {
           // NEW LEAD - Auto-create from WhatsApp message
@@ -128,7 +172,6 @@ router.post('/webhook/:businessId', async (req: TypedRequest, res: Response) => 
               lastMessageAt: new Date(),
             },
           });
-          isNewContact = true;
           console.log(`[WhatsApp] New lead created: ${senderPhone}`);
 
           // Create activity log
@@ -147,49 +190,14 @@ router.post('/webhook/:businessId', async (req: TypedRequest, res: Response) => 
           // Existing contact - update last activity
           await prisma.contact.update({
             where: { id: contact.id },
-            data: { 
+            data: {
               lastMessageAt: new Date(),
               lastActivity: new Date(),
             },
           });
         }
 
-        // AI Auto-Reply + Workflow Triggers (new intelligent handler)
-        try {
-          const { handleIncomingMessage } = await import('../services/ai-auto-reply.service.js');
-          const messageText = message.text?.body || '';
-          const autoResult = await handleIncomingMessage(businessId, senderPhone, messageText, message.id);
-          console.log(`[WhatsApp] Auto-reply result: replied=${autoResult.replied}, channel=${autoResult.channel}, workflow=${autoResult.workflowTriggered}`);
-        } catch (aiError: any) {
-          console.error(`[WhatsApp] AI auto-reply failed, falling back to static:`, aiError.message);
-          // Fallback to static auto-reply
-          try {
-            const business = await prisma.business.findUnique({
-              where: { id: businessId },
-              select: { autoReplyEnabled: true, autoReplyMessage: true, name: true },
-            });
-            if (business?.autoReplyEnabled && business?.autoReplyMessage) {
-              const autoReply = business.autoReplyMessage
-                .replace(/{{name}}/g, contact.name || 'Customer')
-                .replace(/{{business}}/g, business.name || 'Business');
-              const creds = await getWhatsAppCredentials(businessId);
-              await axios.post(
-                `${WHATSAPP_API_BASE}/${creds.phoneNumberId}/messages`,
-                {
-                  messaging_product: 'whatsapp',
-                  to: senderPhone,
-                  type: 'text',
-                  text: { body: autoReply },
-                },
-                { headers: { Authorization: `Bearer ${creds.accessToken}` } }
-              );
-            }
-          } catch (fallbackError: any) {
-            console.error(`[WhatsApp] Static auto-reply also failed:`, fallbackError.message);
-          }
-        }
-
-        // Save message
+        // Save inbound message before triggering auto-reply (which may read conversation history)
         const messageData: any = {
           businessId,
           contactId: contact.id,
@@ -200,37 +208,52 @@ router.post('/webhook/:businessId', async (req: TypedRequest, res: Response) => 
         };
 
         if (message.type === 'text') {
-          messageData.content = message.text.body;
+          messageData.content = message.text?.body || '';
         } else if (message.type === 'image') {
-          messageData.mediaUrl = message.image.id;
-          messageData.content = message.image.caption || 'Image received';
+          messageData.mediaUrl = message.image?.id;
+          messageData.content = message.image?.caption || 'Image received';
         } else if (message.type === 'video') {
-          messageData.mediaUrl = message.video.id;
-          messageData.content = message.video.caption || 'Video received';
+          messageData.mediaUrl = message.video?.id;
+          messageData.content = message.video?.caption || 'Video received';
         } else if (message.type === 'audio') {
-          messageData.mediaUrl = message.audio.id;
+          messageData.mediaUrl = message.audio?.id;
           messageData.content = 'Audio message';
         } else if (message.type === 'document') {
-          messageData.mediaUrl = message.document.id;
-          messageData.content = message.document.filename || 'Document received';
+          messageData.mediaUrl = message.document?.id;
+          messageData.content = message.document?.filename || 'Document received';
         } else {
           messageData.content = `${message.type} message received`;
         }
 
-        await prisma.message.create({
-          data: messageData,
-        });
+        await prisma.message.create({ data: messageData });
 
-        // Check if chatbot should respond
-        const chatbotFlow = await prisma.chatbotFlow.findFirst({
-          where: {
-            businessId,
-            isActive: true,
-          },
-        });
-
-        if (chatbotFlow) {
-          console.log('Triggering chatbot for message:', message.id);
+        // AI Auto-Reply + Workflow Triggers (new intelligent handler)
+        try {
+          const { handleIncomingMessage } = await import('../services/ai-auto-reply.service.js');
+          const messageText = message.text?.body || '';
+          const autoResult = await handleIncomingMessage(
+            businessId, senderPhone, messageText, message.id, { skipInboundSave: true }
+          );
+          console.log(`[WhatsApp] Auto-reply result: replied=${autoResult.replied}, channel=${autoResult.channel}, workflow=${autoResult.workflowTriggered}`);
+        } catch (aiError: any) {
+          console.error(`[WhatsApp] AI auto-reply failed, falling back to static:`, aiError.message);
+          // Fallback to static auto-reply via the unified channel router
+          try {
+            const autoReplyConfig = await prisma.business.findUnique({
+              where: { id: businessId },
+              select: { autoReplyEnabled: true, autoReplyMessage: true, name: true },
+            });
+            if (autoReplyConfig?.autoReplyEnabled && autoReplyConfig?.autoReplyMessage) {
+              const autoReply = autoReplyConfig.autoReplyMessage
+                .replace(/{{name}}/g, contact.name || 'Customer')
+                .replace(/{{business}}/g, autoReplyConfig.name || 'Business');
+              await WhatsAppSendRouter.sendTextMessage(businessId, senderPhone, autoReply, {
+                contactId: contact.id,
+              });
+            }
+          } catch (fallbackError: any) {
+            console.error(`[WhatsApp] Static auto-reply also failed:`, fallbackError.message);
+          }
         }
       }
     }
@@ -420,12 +443,12 @@ router.post('/send/text', authenticate, checkMessageLimit, async (req: AuthReque
       });
     }
 
-    // Send via unified router (auto-detects Meta vs Evolution channel)
+    // Send via unified router (auto-detects Meta vs Evolution channel; persists the Message)
     const result = await WhatsAppSendRouter.sendTextMessage(
       req.user.businessId,
       contact.phone,
       textContent,
-      { messageId: contact.id }
+      { contactId: contact.id }
     );
 
     if (!result.success) {
@@ -435,18 +458,17 @@ router.post('/send/text', authenticate, checkMessageLimit, async (req: AuthReque
       });
     }
 
-    // Save message to DB
-    const savedMessage = await prisma.message.create({
-      data: {
-        businessId: req.user.businessId,
-        contactId: contact.id,
-        direction: 'outbound',
-        type: 'text',
-        content: textContent,
-        status: 'sent',
-        waMessageId: result.messageId,
-      },
-    });
+    const savedMessage = result.messageId
+      ? await prisma.message.findFirst({
+          where: {
+            businessId: req.user.businessId,
+            contactId: contact.id,
+            direction: 'outbound',
+            waMessageId: result.messageId,
+          },
+          orderBy: { createdAt: 'desc' },
+        })
+      : null;
 
     // Create activity
     await prisma.activity.create({
@@ -528,57 +550,39 @@ router.post('/send/template', authenticate, checkMessageLimit, async (req: AuthR
       });
     }
 
-    const business = await prisma.business.findUnique({
-      where: { id: req.user.businessId },
-    });
-
-    if (!business?.waPhoneNumberId || !business?.waAccessToken) {
+    if (!contact.phone) {
       return res.status(400).json({
         success: false,
-        error: 'WhatsApp not configured',
+        error: 'Contact has no phone number',
       });
     }
 
-    // Decrypt access token before sending to API
-    const accessToken = decrypt(business.waAccessToken);
-
-    const response = await axios.post(
-      `https://graph.facebook.com/v18.0/${business.waPhoneNumberId}/messages`,
-      {
-        messaging_product: 'whatsapp',
-        to: contact.phone,
-        type: 'template',
-        template: {
-          name: templateName,
-          language: { code: languageCode },
-          components: components || [],
-        },
-      },
-      {
-        headers: {
-          'Authorization': `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-      }
+    // Send via unified router (persists Message and updates business stats)
+    const result = await WhatsAppSendRouter.sendTemplate(
+      req.user.businessId,
+      contact.phone,
+      templateName,
+      languageCode,
+      [],
+      { components: components || [] }
     );
 
-    const message = await prisma.message.create({
-      data: {
-        businessId: req.user.businessId,
-        contact: { connect: { id: contact.id } },
-        direction: 'outbound',
-        type: 'template',
-        templateName,
-        templateLanguage: languageCode,
-        content: components ? JSON.stringify(components) : '',
-        status: 'sent',
-        waMessageId: response.data.messages?.[0]?.id,
-      },
-    });
+    if (!result.success) {
+      return res.status(400).json({
+        success: false,
+        error: result.error || 'Failed to send template message',
+      });
+    }
 
     res.json({
       success: true,
-      data: message,
+      channel: result.channel,
+      data: {
+        waMessageId: result.messageId,
+        templateName,
+        templateLanguage: languageCode,
+        status: 'sent',
+      },
     });
   } catch (error: any) {
     console.error('Send template error:', error);
@@ -607,10 +611,10 @@ router.post('/connect', authenticate, requireBusinessOwner, async (req: AuthRequ
     const appId = process.env.META_APP_ID;
     const redirectUri = process.env.WHATSAPP_REDIRECT_URL;
 
-    if (!appId || appId === 'your_meta_app_id') {
+    if (!appId || appId === 'your_meta_app_id' || !redirectUri) {
       return res.status(400).json({
         success: false,
-        error: 'META_APP_ID not configured in .env file',
+        error: 'META_APP_ID and WHATSAPP_REDIRECT_URL must be configured in .env',
       });
     }
 
@@ -623,11 +627,8 @@ router.post('/connect', authenticate, requireBusinessOwner, async (req: AuthRequ
       'pages_read_engagement',
     ].join(',');
 
-    // State token for CSRF protection (businessId + timestamp)
-    const state = Buffer.from(JSON.stringify({
-      businessId: req.user.businessId,
-      ts: Date.now(),
-    })).toString('base64');
+    // HMAC-signed state token for CSRF protection (businessId + timestamp)
+    const state = signOAuthState(req.user.businessId);
 
     const signupUrl = `https://www.facebook.com/v18.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${scopes}&response_type=code&state=${state}`;
 
@@ -663,17 +664,9 @@ router.get('/callback', async (req: TypedRequest, res: Response) => {
       return res.redirect(`${process.env.FRONTEND_URL}/whatsapp?error=no_code`);
     }
 
-    // Decode state to get businessId
-    let businessId: string;
-    try {
-      const stateData = JSON.parse(Buffer.from(state as string, 'base64').toString());
-      businessId = stateData.businessId;
-
-      // Validate state is not too old (5 min)
-      if (Date.now() - stateData.ts > 5 * 60 * 1000) {
-        return res.redirect(`${process.env.FRONTEND_URL}/whatsapp?error=state_expired`);
-      }
-    } catch {
+    // Verify HMAC-signed state to prevent forged businessId / CSRF
+    const businessId = typeof state === 'string' ? verifyOAuthState(state) : null;
+    if (!businessId) {
       return res.redirect(`${process.env.FRONTEND_URL}/whatsapp?error=invalid_state`);
     }
 
@@ -710,7 +703,7 @@ router.get('/callback', async (req: TypedRequest, res: Response) => {
         grant_type: 'fb_exchange_token',
         client_id: appId,
         client_secret: appSecret,
-        fetched_value: shortToken,
+        fb_exchange_token: shortToken,
       },
     });
 
@@ -759,7 +752,6 @@ router.get('/callback', async (req: TypedRequest, res: Response) => {
     }
 
     // Step 5: Generate webhook secret
-    const crypto = await import('crypto');
     const webhookSecret = crypto.randomBytes(24).toString('hex');
 
     // Step 6: Save to database
@@ -773,6 +765,9 @@ router.get('/callback', async (req: TypedRequest, res: Response) => {
         waWebhookSecret: webhookSecret,
       },
     });
+
+    // Channel may have been cached with old (or no) Meta credentials
+    WhatsAppSendRouter.clearCache(businessId);
 
     console.log(`[WhatsApp Callback] WhatsApp connected for business ${businessId}`);
     console.log(`[WhatsApp Callback] WABA ID: ${wabaId}`);
@@ -819,7 +814,6 @@ router.post('/connect-manual', authenticate, requireBusinessOwner, async (req: A
       });
     }
 
-    const crypto = await import('crypto');
     const finalWebhookSecret = webhookSecret || crypto.randomBytes(24).toString('hex');
 
     await prisma.business.update({
@@ -832,6 +826,8 @@ router.post('/connect-manual', authenticate, requireBusinessOwner, async (req: A
         waPhoneNumber: phoneNumber,
       },
     });
+
+    WhatsAppSendRouter.clearCache(req.user.businessId);
 
     console.log(`[WhatsApp] Manual connect successful for business ${req.user.businessId}`);
 
@@ -861,29 +857,19 @@ router.get('/templates', authenticate, async (req: AuthRequest, res: Response) =
       where: { id: req.user.businessId },
     });
 
-    if (!business?.waAccessToken) {
+    if (!business?.waAccessToken || !business?.wabaId) {
       return res.status(400).json({
         success: false,
-        error: 'WhatsApp not configured',
+        error: 'WhatsApp Business Account not configured',
       });
     }
 
-    // Decrypt access token before sending to API
-    const accessToken = decrypt(business.waAccessToken);
-
-    // Fetch templates from Meta API
-    const response = await axios.get(
-      `https://graph.facebook.com/v18.0/${business.waPhoneNumberId}/message_templates`,
-      {
-        headers: {
-          'Authorization': `Bearer ${accessToken}`,
-        },
-      }
-    );
+    // Message templates belong to the WABA, not the phone number ID
+    const templates = await WhatsAppService.getTemplates(req.user.businessId);
 
     res.json({
       success: true,
-      data: response.data.data || [],
+      data: templates,
     });
   } catch (error: any) {
     console.error('Get templates error:', error);
@@ -943,14 +929,14 @@ router.post('/schedule', authenticate, async (req: AuthRequest, res: Response) =
       include: { contact: true },
     });
 
-    // Add to BullMQ scheduler queue with delay
+    // Add to BullMQ scheduler queue with a deterministic jobId so updates/cancels can remove it
     const delay = scheduledDate.getTime() - Date.now();
     const { queues } = await import('../workers/index.js');
     if (queues.whatsappMessages) {
       await queues.whatsappMessages.add(
         'scheduled-message',
         { scheduledMessageId: scheduledMessage.id, businessId: req.user.businessId },
-        { delay }
+        { delay, jobId: `scheduled:${scheduledMessage.id}` }
       );
     } else {
       console.warn('[WhatsApp] Redis not available — scheduled message created but not queued');
@@ -1015,6 +1001,13 @@ router.patch('/scheduled/:id/cancel', authenticate, async (req: AuthRequest, res
       data: { status: 'cancelled', updatedAt: new Date() },
     });
 
+    // Remove the delayed BullMQ job so a cancelled message is never sent
+    const { queues } = await import('../workers/index.js');
+    if (queues.whatsappMessages) {
+      const job = await queues.whatsappMessages.getJob(`scheduled:${id}`);
+      if (job) await job.remove().catch(() => {});
+    }
+
     res.json({ success: true, data: updated });
   } catch (error: any) {
     console.error('Cancel scheduled message error:', error);
@@ -1059,6 +1052,19 @@ router.patch('/scheduled/:id', authenticate, async (req: AuthRequest, res: Respo
       },
       include: { contact: true },
     });
+
+    // Sync the delayed BullMQ job with the updated schedule/reset its delay
+    const { queues } = await import('../workers/index.js');
+    if (queues.whatsappMessages) {
+      const jobId = `scheduled:${id}`;
+      const existingJob = await queues.whatsappMessages.getJob(jobId);
+      if (existingJob) await existingJob.remove().catch(() => {});
+      await queues.whatsappMessages.add(
+        'scheduled-message',
+        { scheduledMessageId: id, businessId: req.user.businessId },
+        { delay: Math.max(0, updated.scheduledAt.getTime() - Date.now()), jobId }
+      );
+    }
 
     res.json({ success: true, data: updated });
   } catch (error: any) {
@@ -1196,53 +1202,37 @@ router.post('/send/image', authenticate, async (req: AuthRequest, res: Response)
       });
     }
 
-    const business = await prisma.business.findUnique({
-      where: { id: req.user.businessId },
-    });
+    // Send via unified router (persists the outbound Message)
+    const result = await WhatsAppSendRouter.sendMedia(
+      req.user.businessId,
+      contact.phone,
+      imageUrl,
+      'image',
+      caption || ''
+    );
 
-    if (!business?.waPhoneNumberId || !business?.waAccessToken) {
+    if (!result.success) {
       return res.status(400).json({
         success: false,
-        error: 'WhatsApp not configured for this business',
+        error: result.error || 'Failed to send image',
       });
     }
 
-    const accessToken = decrypt(business.waAccessToken);
-
-    const response = await axios.post(
-      `https://graph.facebook.com/v18.0/${business.waPhoneNumberId}/messages`,
-      {
-        messaging_product: 'whatsapp',
-        to: contact.phone,
-        type: 'image',
-        image: {
-          link: imageUrl,
-          caption: caption || '',
-        },
-      },
-      {
-        headers: {
-          'Authorization': `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-      }
-    );
-
-    const message = await prisma.message.create({
-      data: {
-        businessId: req.user.businessId,
-        contactId: contact.id,
-        direction: 'outbound',
-        type: 'image',
-        mediaUrl: imageUrl,
-        content: caption || '',
-        status: 'sent',
-        waMessageId: response.data.messages?.[0]?.id,
-      },
-    });
+    const message = result.messageId
+      ? await prisma.message.findFirst({
+          where: {
+            businessId: req.user.businessId,
+            direction: 'outbound',
+            type: 'image',
+            waMessageId: result.messageId,
+          },
+          orderBy: { createdAt: 'desc' },
+        })
+      : null;
 
     res.json({
       success: true,
+      channel: result.channel,
       data: message,
     });
   } catch (error: any) {
@@ -1271,17 +1261,17 @@ router.post('/templates', authenticate, requireBusinessOwner, async (req: AuthRe
       where: { id: req.user.businessId },
     });
 
-    if (!business?.waAccessToken) {
+    if (!business?.waAccessToken || !business?.wabaId) {
       return res.status(400).json({
         success: false,
-        error: 'WhatsApp not configured',
+        error: 'WhatsApp Business Account not configured',
       });
     }
 
     const accessToken = decrypt(business.waAccessToken);
 
     const response = await axios.post(
-      `https://graph.facebook.com/v18.0/${business.waPhoneNumberId}/message_templates`,
+      `https://graph.facebook.com/v18.0/${business.wabaId}/message_templates`,
       {
         name,
         category,
@@ -1509,18 +1499,14 @@ router.post('/broadcast', authenticate, requireBusinessOwner, async (req: AuthRe
       });
     }
 
-    const business = await prisma.business.findUnique({
-      where: { id: req.user.businessId },
-    });
+    const channelInfo = await WhatsAppSendRouter.getChannelInfo(req.user.businessId);
 
-    if (!business?.waPhoneNumberId || !business?.waAccessToken) {
+    if (!channelInfo.channel) {
       return res.status(400).json({
         success: false,
         error: 'WhatsApp not configured',
       });
     }
-
-    const accessToken = decrypt(business.waAccessToken);
 
     const contacts = await prisma.contact.findMany({
       where: {
@@ -1585,30 +1571,24 @@ router.post('/broadcast', authenticate, requireBusinessOwner, async (req: AuthRe
       }
 
       try {
-        const response = await axios.post(
-          `https://graph.facebook.com/v18.0/${business.waPhoneNumberId}/messages`,
-          {
-            messaging_product: 'whatsapp',
-            to: contact.phone,
-            type: 'template',
-            template: {
-              name: templateName,
-              language: { code: languageCode },
-              components: components || [],
-            },
-          },
-          {
-            headers: {
-              'Authorization': `Bearer ${accessToken}`,
-              'Content-Type': 'application/json',
-            },
-          }
+        const result = await WhatsAppSendRouter.sendTemplate(
+          req.user.businessId,
+          contact.phone,
+          templateName,
+          languageCode,
+          [],
+          { components: components || [] }
         );
+
+        if (!result.success) {
+          throw new Error(result.error || 'Template send failed');
+        }
 
         results.push({
           contactId: contact.id,
           success: true,
-          messageId: response.data.messages?.[0]?.id,
+          channel: result.channel,
+          messageId: result.messageId,
         });
         sentThisHour++;
       } catch (err: any) {
@@ -1689,24 +1669,28 @@ router.get('/contacts', authenticate, async (req: AuthRequest, res: Response) =>
   }
 });
 
-// Get WhatsApp status
+// Get WhatsApp status (Meta or Evolution)
 router.get('/status', authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const business = await prisma.business.findUnique({
-      where: { id: req.user.businessId },
-      select: {
-        waPhoneNumberId: true,
-        waAccessToken: true,
-        waWebhookSecret: true,
-      },
-    });
-
-    const isConnected = !!(business?.waPhoneNumberId && business?.waAccessToken);
+    const [business, channelInfo] = await Promise.all([
+      prisma.business.findUnique({
+        where: { id: req.user.businessId },
+        select: {
+          waPhoneNumberId: true,
+          waAccessToken: true,
+        },
+      }),
+      WhatsAppSendRouter.getChannelInfo(req.user.businessId),
+    ]);
 
     res.json({
       success: true,
       data: {
-        connected: isConnected,
+        connected: channelInfo.channel !== null,
+        channel: channelInfo.channel,
+        reason: channelInfo.reason,
+        metaConfigured: channelInfo.metaConfigured,
+        evolutionConfigured: channelInfo.evolutionConfigured,
         phoneNumberId: business?.waPhoneNumberId || null,
       },
     });
@@ -1731,6 +1715,8 @@ router.post('/disconnect', authenticate, requireBusinessOwner, async (req: AuthR
         waWebhookSecret: null,
       },
     });
+
+    WhatsAppSendRouter.clearCache(req.user.businessId);
 
     res.json({
       success: true,
