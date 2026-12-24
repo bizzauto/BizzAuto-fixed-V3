@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import type { TypedRequest } from '../middleware/auth.js';
 import { prisma } from '../db.js';
 import { authenticate, AuthRequest } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -99,7 +100,7 @@ router.delete('/:id', authenticate, async (req: AuthRequest, res: Response) => {
 });
 
 // POST /api/surveys/:id/submit - Submit survey response (public)
-router.post('/:id/submit', async (req: Request, res: Response) => {
+router.post('/:id/submit', async (req: TypedRequest, res: Response) => {
   try {
     const { answers, respondent } = req.body;
     if (!answers || typeof answers !== 'object') {
@@ -170,7 +171,7 @@ router.get('/:id/results', authenticate, async (req: AuthRequest, res: Response)
 });
 
 // GET /api/surveys/public/:id - Public survey view
-router.get('/public/:id', async (req: Request, res: Response) => {
+router.get('/public/:id', async (req: TypedRequest, res: Response) => {
   try {
     const survey = await prisma.survey.findUnique({ where: { id: req.params.id }, include: { questions: true } });
     if (!survey || !survey.isActive) {

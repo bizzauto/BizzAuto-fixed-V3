@@ -5,11 +5,17 @@ import { CSRFService } from '../services/csrf.service.js';
 import { verifyToken } from '../utils/auth.js';
 import { ipBlocker } from './ipSecurity.js';
 
-export interface AuthRequest extends Request {
+// Express 5's ParamsDictionary types values as string | string[] for wildcard routes.
+// All server routes use named :param segments, so narrow params to strings for handlers.
+export type TypedRequest = Request & {
+  params: Record<string, string>;
+  [key: string]: any;
+};
+
+export type AuthRequest = TypedRequest & {
   user?: any;
   id?: string;
-  [key: string]: any;
-}
+};
 
 /**
  * N8N_API_KEY-based authentication for service-to-service calls.

@@ -136,7 +136,7 @@ export class SchedulerService {
           sendAt: { lte: now },
         },
         include: {
-          campaign: { select: { id: true, businessId: true, content: true } },
+          campaign: { select: { id: true, businessId: true, content: true, name: true } },
           contact: { select: { id: true, phone: true, name: true } },
         },
         take: 50,

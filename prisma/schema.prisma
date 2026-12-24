@@ -2055,6 +2055,7 @@ model ReviewRequest {
   message       String
   reviewUrl     String
   status        String    @default("pending")
+  errorMessage  String?
   sentAt        DateTime?
   openedAt      DateTime?
   completedAt   DateTime?

@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import type { TypedRequest } from '../middleware/auth.js';
 import { prisma } from '../db.js';
 import { authenticate, AuthRequest } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -20,7 +21,7 @@ function generateShortCode(): string {
  * GET /api/payment-links/s/:shortCode
  * Public endpoint - get payment link info for the payment page.
  */
-router.get('/s/:shortCode', async (req: Request, res: Response) => {
+router.get('/s/:shortCode', async (req: TypedRequest, res: Response) => {
   try {
     const { shortCode } = req.params;
 
@@ -72,7 +73,7 @@ router.get('/s/:shortCode', async (req: Request, res: Response) => {
  * Public endpoint - process a payment on a link.
  * Expects Razorpay payment verification data in the body.
  */
-router.post('/s/:shortCode/pay', async (req: Request, res: Response) => {
+router.post('/s/:shortCode/pay', async (req: TypedRequest, res: Response) => {
   try {
     const { shortCode } = req.params;
     const {

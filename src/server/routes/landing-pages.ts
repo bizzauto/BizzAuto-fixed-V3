@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import type { TypedRequest } from '../middleware/auth.js';
 import { prisma } from '../db.js';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth.js';
 
@@ -93,7 +94,7 @@ router.delete('/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: A
 });
 
 // Publish landing page (increment views on access via slug)
-router.get('/published/:slug', async (req: Request, res: Response) => {
+router.get('/published/:slug', async (req: TypedRequest, res: Response) => {
   try {
     const page = await prisma.landingPage.findFirst({
       where: { slug: req.params.slug, status: 'PUBLISHED' },

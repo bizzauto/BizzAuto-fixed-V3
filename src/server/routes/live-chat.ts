@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import type { TypedRequest } from '../middleware/auth.js';
 import { prisma } from '../db.js';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth.js';
 
@@ -6,7 +7,7 @@ const router = Router();
 
 // ==================== PUBLIC: GET WIDGET CONFIG ====================
 
-router.get('/widget', async (req: Request, res: Response) => {
+router.get('/widget', async (req: TypedRequest, res: Response) => {
   try {
     const { businessId } = req.query;
 
@@ -31,7 +32,7 @@ router.get('/widget', async (req: Request, res: Response) => {
 
 // ==================== PUBLIC: CREATE SESSION (visitor starts chat, no auth) ====================
 
-router.post('/sessions', async (req: Request, res: Response) => {
+router.post('/sessions', async (req: TypedRequest, res: Response) => {
   try {
     const { businessId, visitorName, visitorEmail, visitorPhone, metadata } = req.body;
 
@@ -63,7 +64,7 @@ router.post('/sessions', async (req: Request, res: Response) => {
 
 // ==================== PUBLIC: ADD MESSAGE (visitor sends message) ====================
 
-router.post('/sessions/:id/messages', async (req: Request, res: Response) => {
+router.post('/sessions/:id/messages', async (req: TypedRequest, res: Response) => {
   try {
     const { id } = req.params;
     const { senderType, senderId, content, contentType, metadata } = req.body;
@@ -322,7 +323,7 @@ router.patch('/:id/close', authenticate, async (req: AuthRequest, res: Response)
 
 // ==================== RATE SESSION ====================
 
-router.patch('/:id/rate', async (req: Request, res: Response) => {
+router.patch('/:id/rate', async (req: TypedRequest, res: Response) => {
   try {
     const { id } = req.params;
     const { satisfaction } = req.body;
@@ -414,7 +415,7 @@ router.post('/widget', authenticate, requireRole('OWNER', 'ADMIN'), async (req: 
 
 // ==================== BOT AUTO-REPLY ====================
 
-router.post('/bot-reply', async (req: Request, res: Response) => {
+router.post('/bot-reply', async (req: TypedRequest, res: Response) => {
   try {
     const { sessionId } = req.body;
 

@@ -471,9 +471,7 @@ router.post('/:contactId/reply', authenticate, async (req: AuthRequest, res: Res
 
     // WhatsApp reply — uses unified router (auto-detects Meta vs Evolution)
     const { WhatsAppSendRouter } = await import('../services/whatsapp-send-router.service.js');
-    const result = await WhatsAppSendRouter.sendTextMessage(businessId, contact.phone, content, {
-      contactId,
-    });
+    const result = await WhatsAppSendRouter.sendTextMessage(businessId, contact.phone, content, {});
 
     if (!result.success) {
       return res.status(400).json({
