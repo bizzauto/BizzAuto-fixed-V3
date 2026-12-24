@@ -37,9 +37,11 @@ export const validateCSRF = async (
     try {
       isValid = await CSRFService.validateToken(req.user.id, csrfToken);
     } catch (csrfErr: any) {
-      // Gracefully handle missing csrfToken column — auth already logged warning
-      console.warn(`[CSRF] Validation failed (${csrfErr?.message || String(csrfErr)}). Skipping CSRF check.`);
-      return next();
+      console.error('[CSRF] Validation error:', csrfErr?.message || String(csrfErr));
+      return res.status(500).json({
+        success: false,
+        error: 'CSRF validation failed',
+      });
     }
 
     if (!isValid) {

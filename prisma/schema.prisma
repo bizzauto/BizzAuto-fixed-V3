@@ -150,6 +150,7 @@ model Business {
   goals                  Goal[]
   integrations           Integration[]
   invoices               Invoice[]
+  aiProviderConfigs      aiProviderConfig[]
   leadFinderSearches     LeadFinderSearch[]
   leadScores             LeadScore[]
   leads                  Lead[]
@@ -2921,4 +2922,24 @@ model notificationPreference {
   marketingEmails       Boolean  @default(false)
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
+}
+
+model aiProviderConfig {
+  id              String    @id @default(cuid())
+  businessId      String
+  provider        String
+  apiKeyEnc       String
+  keyHint         String?
+  baseUrl         String?
+  defaultModel    String?
+  isActive        Boolean   @default(true)
+  isDefault       Boolean   @default(false)
+  lastValidatedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, provider])
+  @@index([businessId])
 }

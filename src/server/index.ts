@@ -507,13 +507,26 @@ app.get('/health/ready', async (req, res) => {
   }
 });
 
-// Serve uploads directory — with business ownership check when JWT is present
+// Serve uploads directory — reject traversal/encoded path breakout, check ownership when JWT is present
 app.use('/uploads', (req, res, next) => {
-  // Extract businessId from URL path: /uploads/{businessId}/{category}/{filename}
-  const pathParts = req.path.split('/').filter(Boolean);
-  if (pathParts.length < 1) return next();
+  let decodedParts: string[];
+  try {
+    // Decode percent-encoding before validating; express.static decodes again when serving.
+    decodedParts = req.path.split('/').filter(Boolean).map((p) => decodeURIComponent(p));
+  } catch {
+    return res.status(400).json({ success: false, error: 'Invalid path' });
+  }
+  if (decodedParts.length < 1) return next();
 
-  const requestBusinessId = pathParts[0];
+  // Reject traversal or separators in any path segment
+  if (decodedParts.some((p) => p === '.' || p === '..' || p.includes('/') || p.includes('\\') || p.includes('\0'))) {
+    return res.status(403).json({ success: false, error: 'Access denied' });
+  }
+
+  const requestBusinessId = decodedParts[0];
+  if (!/^[A-Za-z0-9_-]+$/.test(requestBusinessId)) {
+    return res.status(403).json({ success: false, error: 'Access denied' });
+  }
 
   // If a Bearer token is present, verify business ownership
   const authHeader = req.headers.authorization;

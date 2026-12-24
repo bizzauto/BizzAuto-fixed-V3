@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { qs } from './utils/query.js';
+import { qs } from '../utils/query.js';
 
 interface ZapierWebhook {
   id: string;

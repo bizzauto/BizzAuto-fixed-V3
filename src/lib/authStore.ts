@@ -44,7 +44,7 @@ interface AuthState {
   isDemoMode: boolean;
 
   initialize: () => Promise<void>;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, twoFactorToken?: string) => Promise<any>;
   demoLogin: () => void;
   register: (data: {
     email: string;
@@ -87,7 +87,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         email: 'bizzauto.solution@gmail.com',
         name: 'Demo User',
         phone: '+91 8983027975',
-        role: 'OWNER',
+        role: 'VIEWER',
         businessId: 'demo-business-id',
         avatar: undefined,
         lastLogin: new Date().toISOString(),
@@ -163,22 +163,26 @@ export const useAuthStore = create<AuthState>((set) => ({
         localStorage.removeItem('csrfToken');
         set({ token: null, user: null, business: null, isAuthenticated: false });
       } else {
-        // Server/network error — token is still valid, don't log out.
-        // Next API call will re-verify via middleware and interceptor.
-        set({ isAuthenticated: true });
+        // Server/network error — do not grant authenticated state without a verified user.
+        // The stored token remains so a retry can succeed once the server recovers.
+        set({ isAuthenticated: false });
       }
       set({ isInitialized: true, isLoading: false });
     }
   },
 
-  login: async (email, password) => {
+  login: async (email, password, twoFactorToken?: string) => {
     const debug = (window as any).__loginDebug;
     if (debug) debug.storeStep = 'login_called';
     set({ isLoading: true });
     try {
       if (debug) debug.storeStep = 'calling_auth_api';
-      const res = await authAPI.login({ email, password });
+      const res = await authAPI.login({ email, password, ...(twoFactorToken ? { twoFactorToken } : {}) });
       if (debug) { debug.storeStep = 'auth_api_response_received'; debug.status = res.status; }
+      if (res.status === 202 && res.data?.requiresTwoFactor) {
+        set({ isLoading: false });
+        return { requiresTwoFactor: true, userId: res.data.userId } as any;
+      }
       const { user, business, token, refreshToken } = res.data.data;
       if (debug) { debug.storeStep = 'parsed_response'; debug.hasToken = !!token; debug.hasUser = !!user; }
       const onboardingCompleted = user.onboardingCompleted ?? false;

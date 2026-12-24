@@ -42,11 +42,14 @@ export class CSRFService {
       return false;
     }
 
-    // Constant time comparison to prevent timing attacks
-    return timingSafeEqual(
-      Buffer.from(user.csrfToken),
-      Buffer.from(token)
-    );
+    // Constant time comparison to prevent timing attacks.
+    // timingSafeEqual throws on length mismatch, which must be treated as invalid, not an error.
+    const expected = Buffer.from(user.csrfToken);
+    const received = Buffer.from(token);
+    if (expected.length !== received.length) {
+      return false;
+    }
+    return timingSafeEqual(expected, received);
   }
 
   /**

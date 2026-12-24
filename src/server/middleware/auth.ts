@@ -26,7 +26,9 @@ async function authenticateViaN8nApiKey(req: AuthRequest): Promise<boolean> {
   const configuredKey = process.env.N8N_API_KEY;
   if (!configuredKey) return false;
 
-  if (apiKey !== configuredKey) {
+  const a = Buffer.from(apiKey);
+  const b = Buffer.from(configuredKey);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
     return false;
   }
 
@@ -141,6 +143,7 @@ export const authenticate = async (
       businessId: user.businessId || null,
       role: user.role,
     };
+    req.userId = user.id;
 
     next();
   } catch (error: any) {

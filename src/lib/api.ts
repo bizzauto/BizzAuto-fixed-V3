@@ -411,7 +411,7 @@ export const triggerLinksAPI = {
   update: (id: string, data: any) => apiClient.put(`/trigger-links/${id}`, data),
   delete: (id: string) => apiClient.delete(`/trigger-links/${id}`),
   toggle: (id: string) => apiClient.patch(`/trigger-links/${id}/toggle`),
-  analytics: (id: string, params?: any) => apiClient.get(`/trigger-links/${id}/analytics`, { params }),
+  analytics: (id: string, params?: any) => apiClient.get(`/trigger-links/${id}/clicks`, { params }),
   qrCode: (id: string) => apiClient.get(`/trigger-links/${id}/qr`, { responseType: 'blob' }),
 };
 
@@ -561,7 +561,7 @@ export const liveChatAPI = {
   addMessage: (sessionId: string, data: { senderType?: string; senderId?: string; content: string; contentType?: string; metadata?: any }) =>
     apiClient.post(`/live-chat/sessions/${sessionId}/messages`, data),
   rateSession: (sessionId: string, satisfaction: number) =>
-    apiClient.patch(`/live-chat/sessions/${sessionId}/rate`, { satisfaction }),
+    apiClient.patch(`/live-chat/${sessionId}/rate`, { satisfaction }),
 
   // Authenticated (admin)
   listSessions: (params?: { status?: string; assignedTo?: string; search?: string; page?: number; limit?: number }) =>

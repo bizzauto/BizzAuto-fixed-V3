@@ -346,15 +346,15 @@ export default function CRMPage() {
         }
         // Deals from API
         const dealsRes = await dealsAPI.list({ limit: 200 }).catch(() => null);
-        if (dealsRes?.data?.deals) {
+        if (dealsRes?.data?.data?.deals) {
           setDeals(dealsRes.data.data.deals);
         } else {
           setDeals(demoDeals);
         }
         // Invoices from API
         const invoicesRes = await crmInvoicesAPI.list({ limit: 200 }).catch(() => null);
-        if (invoicesRes?.data?.invoices) {
-          setInvoices(invoicesRes.data.invoices);
+        if (invoicesRes?.data?.data?.invoices) {
+          setInvoices(invoicesRes.data.data.invoices);
         } else {
           setInvoices(demoInvoices);
         }

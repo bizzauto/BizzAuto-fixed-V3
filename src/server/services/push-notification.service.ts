@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { qs, qn } from './utils/query.js';
+import { qs, qn } from '../utils/query.js';
 
 interface PushNotification {
   id: string;

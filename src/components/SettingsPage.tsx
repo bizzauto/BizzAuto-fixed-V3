@@ -194,9 +194,10 @@ export default function SettingsPage() {
       toast.success('Google account linked successfully!');
       // Refresh user data
       authAPI.getProfile().then(res => {
-        if (res.data?.user) {
+        const updatedUser = res.data?.data?.user || res.data?.user;
+        if (updatedUser) {
           useAuthStore.setState((state: any) => ({
-            user: { ...state.user, ...res.data.user }
+            user: { ...state.user, ...updatedUser }
           }));
         }
       });
@@ -802,11 +803,13 @@ function AccountDeletionSection() {
     setDeleting(true);
     try {
       const token = localStorage.getItem('token');
+      const csrfToken = localStorage.getItem('csrfToken');
       const response = await fetch('/api/user/delete-account', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
+          ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
         },
         body: JSON.stringify({ password, confirmText }),
       });
@@ -815,6 +818,7 @@ function AccountDeletionSection() {
       if (data.success) {
         toast.success('Account deleted successfully');
         localStorage.removeItem('token');
+        localStorage.removeItem('csrfToken');
         window.location.href = '/';
       } else {
         toast.error(data.error || 'Failed to delete account');

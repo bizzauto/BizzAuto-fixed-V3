@@ -4,7 +4,7 @@ import { createHash, randomBytes, createCipheriv, createDecipheriv, timingSafeEq
 import os from 'os';
 import path from 'path';
 import fs from 'fs';
-import { isTokenBlacklisted } from '../services/token-blacklist.service.js';
+import { isTokenBlacklisted, isUserTokenRevoked } from '../services/token-blacklist.service.js';
 
 // ── JWT_SECRET (lazy resolution) ──
 // NOTE: process.env is read at CALL TIME, not module eval time.
@@ -96,6 +96,7 @@ export const generateToken = (payload: object): string => {
   const secret = getJwtSecret();
   const token = jwt.sign(payload, secret, {
     expiresIn: (process.env.JWT_EXPIRES_IN || '7d') as jwt.SignOptions['expiresIn'],
+    jwtid: randomBytes(16).toString('hex'),
   });
   return token;
 };
@@ -104,16 +105,13 @@ export const verifyToken = (token: string): any => {
   const secret = getJwtSecret();
   const decoded = jwt.verify(token, secret) as any;
 
-  // Check if token has been blacklisted (password change, logout, security event)
-  if (decoded.jti) {
-    try {
-      if (isTokenBlacklisted(decoded.jti)) {
-        throw new Error('Token has been revoked');
-      }
-    } catch (err: any) {
-      if (err.message === 'Token has been revoked') throw err;
-      // Redis unavailable — allow token (graceful degradation)
-    }
+  // Check if token has been blacklisted (logout, security event)
+  if (decoded.jti && isTokenBlacklisted(decoded.jti)) {
+    throw new Error('Token has been revoked');
+  }
+  // Check if all tokens for this user were revoked (password change / reset)
+  if (decoded.id && decoded.iat && isUserTokenRevoked(decoded.id, decoded.iat)) {
+    throw new Error('Session has been invalidated');
   }
 
   return decoded;
@@ -126,7 +124,7 @@ export const verifyRefreshToken = (token: string): any => {
 
 export const generateRefreshToken = (payload: object): string => {
   const secret = process.env.JWT_REFRESH_SECRET || getJwtSecret();
-  return jwt.sign(payload, secret, {
+  return jwt.sign({ ...payload, type: 'refresh' }, secret, {
     expiresIn: (process.env.JWT_REFRESH_EXPIRES_IN || '30d') as jwt.SignOptions['expiresIn'],
   });
 };

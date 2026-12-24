@@ -72,11 +72,26 @@ const socialAuthLimiter = rateLimit({
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 // ==================== GOOGLE OAUTH REDIRECT FLOW ====================
+
+// Only allow redirects to the configured app origin — prevents OAuth token exfiltration
+function safeRedirectUrl(candidate?: string): string {
+  const fallback = process.env.FRONTEND_URL || 'https://bizzautoai.com';
+  if (!candidate) return fallback;
+  const allowed = [fallback, process.env.BASE_URL].filter(Boolean) as string[];
+  try {
+    const parsed = new URL(candidate, fallback);
+    if (allowed.some((origin) => parsed.origin === new URL(origin).origin)) {
+      return parsed.origin + parsed.pathname.replace(/\/+$/, '');
+    }
+  } catch { /* fall through to safe default */ }
+  return fallback;
+}
+
 // GET /api/auth/google/url - Generate Google OAuth URL for redirect
 router.get('/google/url', (req: Request, res: Response) => {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const redirectUri = process.env.GOOGLE_AUTH_REDIRECT_URL || `https://bizzautoai.com/api/auth/google/callback`;
-  const frontendUrl = (req.query.redirect as string) || `${process.env.FRONTEND_URL || 'https://bizzautoai.com'}`;
+  const frontendUrl = safeRedirectUrl(req.query.redirect as string);
 
   if (!clientId) {
     console.warn('[WARN] GOOGLE_CLIENT_ID is not set — Google OAuth login will not work.');
@@ -100,7 +115,7 @@ router.get('/google/url', (req: Request, res: Response) => {
 router.get('/google/link-url', authenticate, (req: AuthRequest, res: Response) => {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const redirectUri = process.env.GOOGLE_AUTH_REDIRECT_URL || `https://bizzautoai.com/api/auth/google/callback`;
-  const frontendUrl = (req.query.redirect as string) || `${process.env.FRONTEND_URL || 'https://bizzautoai.com'}`;
+  const frontendUrl = safeRedirectUrl(req.query.redirect as string);
 
   if (!clientId) {
     console.warn('[WARN] GOOGLE_CLIENT_ID is not set — Google OAuth linking will not work.');
@@ -146,7 +161,7 @@ router.post('/google/unlink', authenticate, async (req: AuthRequest, res: Respon
 router.get('/google/callback', async (req: Request, res: Response) => {
   console.log('[DEBUG] Google callback hit, state:', (req.query.state as string)?.substring(0, 50));
   const stateRaw = req.query.state as string || '';
-  const frontendUrlDefault = process.env.FRONTEND_URL || 'https://bizzautoai.com';
+  const frontendUrlDefault = safeRedirectUrl();
   let frontendUrl: string = frontendUrlDefault;
   let linkUserId: string | null = null;
   let isLinkMode = false;
@@ -156,13 +171,13 @@ router.get('/google/callback', async (req: Request, res: Response) => {
     const decoded = JSON.parse(Buffer.from(stateRaw, 'base64url').toString());
     if (decoded.mode === 'link' && decoded.token) {
       isLinkMode = true;
-      frontendUrl = decoded.redirect || frontendUrlDefault;
+      frontendUrl = safeRedirectUrl(decoded.redirect);
       const jwtPayload = jwt.verify(decoded.token, getJwtSecret()) as any;
       linkUserId = jwtPayload.userId;
     }
   } catch {
     // Fallback: not a link-mode state, treat as frontendUrl (login mode)
-    frontendUrl = stateRaw || frontendUrlDefault;
+    frontendUrl = safeRedirectUrl(stateRaw);
   }
 
   try {
@@ -1010,7 +1025,15 @@ router.put('/change-password', authenticate, validate(changePasswordSchema), asy
 //   -H "Content-Type: application/json"
 //   -H "x-bootstrap-token: YOUR_SUPER_ADMIN_BOOTSTRAP_TOKEN"
 //   -d '{"email": "admin@example.com", "password": "SuperAdmin123!", "name": "Super Admin"}'
-router.post('/create-super-admin', async (req: Request, res: Response) => {
+const bootstrapLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many bootstrap attempts. Try again later.' },
+});
+
+router.post('/create-super-admin', bootstrapLimiter, async (req: Request, res: Response) => {
   try {
     // Bootstrap token verification - required for creating first super admin
     const bootstrapToken = req.headers['x-bootstrap-token'];
@@ -1023,7 +1046,9 @@ router.post('/create-super-admin', async (req: Request, res: Response) => {
       });
     }
 
-    if (!bootstrapToken || bootstrapToken !== expectedToken) {
+    const provided = Buffer.from(typeof bootstrapToken === 'string' ? bootstrapToken : '');
+    const expected = Buffer.from(expectedToken);
+    if (provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) {
       return res.status(403).json({
         success: false,
         error: 'Invalid bootstrap token',
@@ -1508,34 +1533,6 @@ router.get('/verification-status', authenticate, async (req: AuthRequest, res: R
     });
   } catch (error: any) {
     res.status(500).json({ success: false, error: 'Failed to check verification status' });
-  }
-});
-
-// DIAGNOSTIC ENDPOINT - test JWT sign/verify in the same process
-router.get('/jwt-test', (req: Request, res: Response) => {
-  const secret = getJwtSecret();
-  const testPayload = { id: 'test-123', email: 'test@test.com', role: 'SUPER_ADMIN', businessId: 'test-biz' };
-  const token = generateToken(testPayload);
-  try {
-    const decoded = verifyToken(token);
-    res.json({
-      success: true,
-      data: {
-        secretLen: secret.length,
-        secretFirst4: secret.slice(0, 4),
-        tokenLen: token.length,
-        tokenParts: token.split('.').length,
-        payload: decoded,
-        match: decoded.id === 'test-123',
-      },
-    });
-  } catch (err: any) {
-    res.status(500).json({
-      success: false,
-      error: err.message,
-      secretLen: secret.length,
-      secretFirst4: secret.slice(0, 4),
-    });
   }
 });
 

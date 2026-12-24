@@ -35,7 +35,13 @@ const LoginPage: React.FC = () => {
     try {
       debug.step = 'calling_login_api';
       console.log('[LOGIN_DEBUG] Calling login API...');
-      await login(email, password);
+      const result: any = await login(email, password);
+      if (result?.requiresTwoFactor) {
+        setTempUserId(result.userId || '');
+        setShowTwoFactor(true);
+        debug.step = 'two_factor_required';
+        return;
+      }
       debug.step = 'login_api_succeeded';
       debug.role = useAuthStore.getState().user?.role;
       debug.isAuthenticated = useAuthStore.getState().isAuthenticated;
@@ -65,8 +71,15 @@ const LoginPage: React.FC = () => {
     e.preventDefault();
     setError('');
     setIsLoading(true);
-    setError('2FA verification not implemented in this view');
-    setIsLoading(false);
+    try {
+      await login(email, password, twoFactorCode.trim());
+      const role = useAuthStore.getState().user?.role;
+      navigate(role === 'SUPER_ADMIN' ? '/admin' : '/dashboard');
+    } catch (err: any) {
+      setError(err?.message || 'Invalid 2FA code');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const backToLogin = () => {

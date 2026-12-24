@@ -27,7 +27,7 @@ router.get('/', authenticate, async (req: any, res: any) => {
 // Update business settings
 router.put('/', authenticate, async (req: any, res: any) => {
   try {
-    const { name, type, city, phone, email, brandColors, timezone } = req.body;
+    const { name, type, city, phone, email, brandColors, timezone, address, website, logoUrl } = req.body;
 
     // Encrypt any sensitive fields in the update data
     const updateData = {
@@ -38,6 +38,9 @@ router.put('/', authenticate, async (req: any, res: any) => {
       ...(email && { email }),
       ...(brandColors && { brandColors }),
       ...(timezone && { timezone }),
+      ...(address !== undefined && { address }),
+      ...(website !== undefined && { website }),
+      ...(logoUrl !== undefined && { logoUrl }),
     };
     const encryptedData = encryptBusinessData(updateData);
 
