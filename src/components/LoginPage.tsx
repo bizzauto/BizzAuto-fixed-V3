@@ -90,22 +90,22 @@ const LoginPage: React.FC = () => {
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row">
-      <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-700 items-center justify-center p-8 xl:p-12 relative overflow-hidden">
+      <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-[#0F5132] via-[#071A16] to-[#020504] items-center justify-center p-8 xl:p-12 relative overflow-hidden">
         {/* Animated background blobs */}
-        <div className="absolute top-10 left-10 w-72 h-72 bg-blue-400/20 rounded-full blur-3xl animate-pulse" />
-        <div className="absolute bottom-10 right-10 w-96 h-96 bg-purple-400/20 rounded-full blur-3xl animate-pulse" style={{ animationDelay: '1s' }} />
-        <div className="absolute top-1/2 left-1/3 w-64 h-64 bg-pink-400/10 rounded-full blur-3xl animate-pulse" style={{ animationDelay: '2s' }} />
+        <div className="absolute top-10 left-10 w-72 h-72 bg-emerald-300/10 rounded-full blur-3xl animate-pulse" />
+        <div className="absolute bottom-10 right-10 w-96 h-96 bg-teal-900/20 rounded-full blur-3xl animate-pulse" style={{ animationDelay: '1s' }} />
+        <div className="absolute top-1/2 left-1/3 w-64 h-64 bg-emerald-950/30 rounded-full blur-3xl animate-pulse" style={{ animationDelay: '2s' }} />
 
         <div className="relative z-10 max-w-lg w-full">
           <div className="mb-8">
             <img src="/logo.svg" alt="BizzAuto Ai Logo" className="h-28 w-auto" />
-            <p className="text-blue-100 text-sm mt-2">Trusted by 200+ businesses</p>
+            <p className="text-gray-100 text-sm mt-2">Trusted by 200+ businesses</p>
           </div>
 
           <h2 className="text-3xl xl:text-4xl font-bold text-white mb-3">
             {t('login.heroTitle', 'Automate Your Business Growth')}
           </h2>
-          <p className="text-base xl:text-lg text-blue-100 mb-8">
+          <p className="text-base xl:text-lg text-gray-100 mb-8">
             Join 200+ businesses already growing with WhatsApp & AI automation.
           </p>
 
@@ -145,21 +145,21 @@ const LoginPage: React.FC = () => {
                   <Users size={12} />
                 </div>
                 <p className="text-white font-bold text-base sm:text-lg">2.4K</p>
-                <p className="text-blue-200 text-[10px] sm:text-xs">Leads</p>
+                <p className="text-emerald-100/80 text-[10px] sm:text-xs">Leads</p>
               </div>
               <div className="text-center border-x border-white/10">
                 <div className="flex items-center justify-center gap-1 text-emerald-200 mb-0.5">
                   <MessageSquare size={12} />
                 </div>
                 <p className="text-white font-bold text-base sm:text-lg">18K</p>
-                <p className="text-blue-200 text-[10px] sm:text-xs">Messages</p>
+                <p className="text-emerald-100/80 text-[10px] sm:text-xs">Messages</p>
               </div>
               <div className="text-center">
                 <div className="flex items-center justify-center gap-1 text-emerald-200 mb-0.5">
                   <BarChart3 size={12} />
                 </div>
                 <p className="text-white font-bold text-base sm:text-lg">₹4.2L</p>
-                <p className="text-blue-200 text-[10px] sm:text-xs">Revenue</p>
+                <p className="text-emerald-100/80 text-[10px] sm:text-xs">Revenue</p>
               </div>
             </div>
           </div>
@@ -196,17 +196,17 @@ const LoginPage: React.FC = () => {
                 </div>
                 <div className="min-w-0">
                   <p className="text-white text-xs sm:text-sm font-semibold leading-tight">WhatsApp AI</p>
-                  <p className="text-blue-200 text-[10px] sm:text-xs leading-tight">Smart messaging</p>
+                  <p className="text-emerald-100/80 text-[10px] sm:text-xs leading-tight">Smart messaging</p>
                 </div>
               </div>
               {/* AI Lead Scoring */}
               <div className="group flex items-center gap-2.5 p-2.5 bg-white/10 hover:bg-white/20 backdrop-blur-sm rounded-xl border border-white/10 hover:border-white/30 transition-all cursor-pointer">
-                <div className="w-8 h-8 bg-gradient-to-br from-violet-400 to-fuchsia-600 rounded-lg flex items-center justify-center flex-shrink-0 shadow-lg shadow-violet-500/30 group-hover:scale-110 transition-transform">
+                <div className="w-8 h-8 bg-gradient-to-br from-teal-400 to-emerald-600 rounded-lg flex items-center justify-center flex-shrink-0 shadow-lg shadow-teal-500/30 group-hover:scale-110 transition-transform">
                   <Brain size={16} className="text-white" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-white text-xs sm:text-sm font-semibold leading-tight">AI Lead Scoring</p>
-                  <p className="text-blue-200 text-[10px] sm:text-xs leading-tight">Predictive CRM</p>
+                  <p className="text-emerald-100/80 text-[10px] sm:text-xs leading-tight">Predictive CRM</p>
                 </div>
               </div>
               {/* E-commerce */}
@@ -216,7 +216,7 @@ const LoginPage: React.FC = () => {
                 </div>
                 <div className="min-w-0">
                   <p className="text-white text-xs sm:text-sm font-semibold leading-tight">E-Commerce</p>
-                  <p className="text-blue-200 text-[10px] sm:text-xs leading-tight">Online store</p>
+                  <p className="text-emerald-100/80 text-[10px] sm:text-xs leading-tight">Online store</p>
                 </div>
               </div>
               {/* AI Automation */}
@@ -226,7 +226,7 @@ const LoginPage: React.FC = () => {
                 </div>
                 <div className="min-w-0">
                   <p className="text-white text-xs sm:text-sm font-semibold leading-tight">AI Automation</p>
-                  <p className="text-blue-200 text-[10px] sm:text-xs leading-tight">Workflows that run</p>
+                  <p className="text-emerald-100/80 text-[10px] sm:text-xs leading-tight">Workflows that run</p>
                 </div>
               </div>
               {/* Voice AI */}
@@ -236,7 +236,7 @@ const LoginPage: React.FC = () => {
                 </div>
                 <div className="min-w-0">
                   <p className="text-white text-xs sm:text-sm font-semibold leading-tight">Voice AI Calls</p>
-                  <p className="text-blue-200 text-[10px] sm:text-xs leading-tight">24/7 calling agent</p>
+                  <p className="text-emerald-100/80 text-[10px] sm:text-xs leading-tight">24/7 calling agent</p>
                 </div>
               </div>
               {/* Social Media */}
@@ -246,17 +246,17 @@ const LoginPage: React.FC = () => {
                 </div>
                 <div className="min-w-0">
                   <p className="text-white text-xs sm:text-sm font-semibold leading-tight">Social Media</p>
-                  <p className="text-blue-200 text-[10px] sm:text-xs leading-tight">Auto-posting</p>
+                  <p className="text-emerald-100/80 text-[10px] sm:text-xs leading-tight">Auto-posting</p>
                 </div>
               </div>
               {/* Analytics */}
               <div className="group flex items-center gap-2.5 p-2.5 bg-white/10 hover:bg-white/20 backdrop-blur-sm rounded-xl border border-white/10 hover:border-white/30 transition-all cursor-pointer">
-                <div className="w-8 h-8 bg-gradient-to-br from-indigo-400 to-purple-600 rounded-lg flex items-center justify-center flex-shrink-0 shadow-lg shadow-indigo-500/30 group-hover:scale-110 transition-transform">
+                <div className="w-8 h-8 bg-gradient-to-br from-cyan-400 to-teal-600 rounded-lg flex items-center justify-center flex-shrink-0 shadow-lg shadow-cyan-500/30 group-hover:scale-110 transition-transform">
                   <BarChart3 size={16} className="text-white" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-white text-xs sm:text-sm font-semibold leading-tight">Smart Analytics</p>
-                  <p className="text-blue-200 text-[10px] sm:text-xs leading-tight">Real-time insights</p>
+                  <p className="text-emerald-100/80 text-[10px] sm:text-xs leading-tight">Real-time insights</p>
                 </div>
               </div>
               {/* Course Builder */}
@@ -266,7 +266,7 @@ const LoginPage: React.FC = () => {
                 </div>
                 <div className="min-w-0">
                   <p className="text-white text-xs sm:text-sm font-semibold leading-tight">Courses & Funnels</p>
-                  <p className="text-blue-200 text-[10px] sm:text-xs leading-tight">Sell digital products</p>
+                  <p className="text-emerald-100/80 text-[10px] sm:text-xs leading-tight">Sell digital products</p>
                 </div>
               </div>
             </div>
@@ -275,15 +275,15 @@ const LoginPage: React.FC = () => {
             <div className="mt-4 grid grid-cols-3 gap-2 text-center">
               <div className="bg-white/5 backdrop-blur-sm rounded-lg p-2 border border-white/5">
                 <p className="text-emerald-300 text-base sm:text-lg font-bold">25+</p>
-                <p className="text-blue-200 text-[10px]">AI Tools</p>
+                <p className="text-emerald-100/80 text-[10px]">AI Tools</p>
               </div>
               <div className="bg-white/5 backdrop-blur-sm rounded-lg p-2 border border-white/5">
                 <p className="text-amber-300 text-base sm:text-lg font-bold">10K+</p>
-                <p className="text-blue-200 text-[10px]">Businesses</p>
+                <p className="text-emerald-100/80 text-[10px]">Businesses</p>
               </div>
               <div className="bg-white/5 backdrop-blur-sm rounded-lg p-2 border border-white/5">
                 <p className="text-pink-300 text-base sm:text-lg font-bold">99.9%</p>
-                <p className="text-blue-200 text-[10px]">Uptime</p>
+                <p className="text-emerald-100/80 text-[10px]">Uptime</p>
               </div>
             </div>
           </div>
@@ -296,13 +296,13 @@ const LoginPage: React.FC = () => {
             <>
               <div className="mb-6 sm:mb-8 text-center sm:text-left">
                 <div className="flex items-center gap-2 justify-center sm:justify-start mb-3 lg:hidden">
-                  <Zap className="w-6 h-6 text-blue-600" />
-                  <span className="text-xl font-bold text-blue-600">BizzAuto</span>
+                  <Zap className="w-6 h-6 text-emerald-600" />
+                  <span className="text-xl font-bold text-emerald-600">BizzAuto</span>
                 </div>
-                <h1 className="text-2xl sm:text-3xl font-bold text-blue-600">
+                <h1 className="text-2xl sm:text-3xl font-bold text-emerald-600">
                   {t('login.title', 'BizzAuto Solutions')}
                 </h1>
-                <p className="text-sm sm:text-base text-gray-500 mt-1">
+                <p className="text-sm sm:text-base text-gray-400 dark:text-gray-300 mt-1">
                   {t('login.subtitle', 'Platform Automation')}
                 </p>
               </div>
@@ -341,7 +341,7 @@ const LoginPage: React.FC = () => {
                 <div className="flex justify-end">
                   <Link
                     to="/forgot-password"
-                    className="text-xs sm:text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 font-medium transition-colors"
+                    className="text-xs sm:text-sm text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 font-medium transition-colors"
                   >
                     {t('login.forgotPassword', 'Forgot password?')}
                   </Link>
@@ -357,7 +357,7 @@ const LoginPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 rounded-lg transition-all flex items-center justify-center gap-2 text-base"
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-3 rounded-lg transition-all flex items-center justify-center gap-2 text-base"
                 >
                   {isLoading ? t('common.loading', 'Loading...') : (
                     <>
@@ -394,7 +394,7 @@ const LoginPage: React.FC = () => {
               <div className="mt-6 sm:mt-8 text-center">
                 <p className="text-sm sm:text-base text-gray-600 dark:text-gray-400">
                   Don't have an account?{' '}
-                  <Link to="/register" className="text-blue-600 hover:text-blue-700 font-medium">
+                  <Link to="/register" className="text-emerald-600 hover:text-emerald-700 font-medium">
                     Sign up
                   </Link>
                 </p>
@@ -423,7 +423,7 @@ const LoginPage: React.FC = () => {
                   maxLength={6}
                   required
                 />
-                <button type="submit" className="w-full bg-blue-600 text-white p-3 rounded-lg font-medium">
+                <button type="submit" className="w-full bg-emerald-600 text-white p-3 rounded-lg font-medium">
                   {t('login.verifyBtn', 'Verify')}
                 </button>
               </form>
