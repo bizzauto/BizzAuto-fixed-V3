@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Users, Search, Loader2, Check, X, Edit3, UserCheck, UserX } from 'lucide-react';
+import { Users, Search, Loader2, Check, X, Edit3, UserCheck, UserX, KeyRound, Copy } from 'lucide-react';
 import { useToast } from './Toast';
 import { useAuthStore } from '../lib/authStore';
-import { superAdminAPI, authAPI } from '../lib/api';
+import { superAdminAPI, authAPI, teamAPI } from '../lib/api';
 
 interface User {
   id: string;
@@ -32,6 +32,9 @@ export default function UserManagementPage() {
   const [editingRole, setEditingRole] = useState<string | null>(null);
   const [newRole, setNewRole] = useState('');
   const [saving, setSaving] = useState(false);
+  const [resetTarget, setResetTarget] = useState<User | null>(null);
+  const [tempPassword, setTempPassword] = useState<string | null>(null);
+  const [resetting, setResetting] = useState(false);
 
   useEffect(() => { loadUsers(); }, []);
 
@@ -62,6 +65,24 @@ export default function UserManagementPage() {
       } else { toast.error(data.error); }
     } catch { toast.error('Failed to change role'); }
     finally { setSaving(false); }
+  };
+
+  const resetPassword = async () => {
+    if (!resetTarget) return;
+    try {
+      setResetting(true);
+      const res = await teamAPI.resetMemberPassword(resetTarget.id);
+      if (res.data?.success && res.data.tempPassword) {
+        setTempPassword(res.data.tempPassword);
+        toast.success('Password reset successfully');
+      } else {
+        toast.error(res.data?.error || 'Failed to reset password');
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Failed to reset password');
+    } finally {
+      setResetting(false);
+    }
   };
 
   const getRoleBadge = (role: string) => {
@@ -177,15 +198,27 @@ export default function UserManagementPage() {
                       {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleDateString() : 'Never'}
                     </td>
                     <td className="px-4 py-3">
-                      {!isCurrentUser && !isEditing && (
-                        <button onClick={() => { setEditingRole(user.id); setNewRole(user.role); }}
-                          className="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg" title="Change Role">
-                          <Edit3 size={14} />
-                        </button>
-                      )}
-                      {isCurrentUser && (
-                        <span className="text-xs text-gray-400 italic">You</span>
-                      )}
+                      <div className="flex items-center gap-1">
+                        {!isCurrentUser && !isEditing && (
+                          <button onClick={() => { setEditingRole(user.id); setNewRole(user.role); }}
+                            className="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg" title="Change Role">
+                            <Edit3 size={14} />
+                          </button>
+                        )}
+                        {!isEditing && (
+                          <button
+                            onClick={() => { setResetTarget(user); setTempPassword(null); }}
+                            className="p-1.5 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg"
+                            title="Reset Password"
+                            aria-label={`Reset password for ${user.email}`}
+                          >
+                            <KeyRound size={14} />
+                          </button>
+                        )}
+                        {isCurrentUser && (
+                          <span className="text-xs text-gray-400 italic">You</span>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -197,6 +230,65 @@ export default function UserManagementPage() {
           )}
         </div>
       </div>
+
+      {/* Reset Password Modal */}
+      {resetTarget && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full max-w-md p-6">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-bold flex items-center gap-2">
+                <KeyRound className="text-amber-500" size={22} /> Reset Password
+              </h2>
+              <button onClick={() => { setResetTarget(null); setTempPassword(null); }} className="text-gray-400 hover:text-gray-600">
+                <X size={18} />
+              </button>
+            </div>
+
+            <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
+              Generate a new temporary password for <strong>{resetTarget.name || resetTarget.email}</strong>?
+              Their current password will stop working immediately.
+            </p>
+
+            {tempPassword && (
+              <div className="mb-4">
+                <label className="block text-sm font-medium mb-1">Temporary Password</label>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 px-3 py-2 bg-gray-100 dark:bg-gray-700 rounded-lg text-sm font-mono break-all select-all">
+                    {tempPassword}
+                  </code>
+                  <button
+                    onClick={() => { navigator.clipboard?.writeText(tempPassword); toast.success('Copied to clipboard'); }}
+                    className="p-2 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700"
+                    title="Copy password"
+                  >
+                    <Copy size={16} />
+                  </button>
+                </div>
+                <p className="text-xs text-gray-500 mt-1">Copy it now — it will not be shown again.</p>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-3 mt-6">
+              <button
+                onClick={() => { setResetTarget(null); setTempPassword(null); }}
+                className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700"
+              >
+                {tempPassword ? 'Done' : 'Cancel'}
+              </button>
+              {!tempPassword && (
+                <button
+                  onClick={resetPassword}
+                  disabled={resetting}
+                  className="px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 disabled:opacity-50 flex items-center gap-2"
+                >
+                  {resetting && <Loader2 size={14} className="animate-spin" />}
+                  Reset Password
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -346,6 +346,7 @@ export const teamAPI = {
   inviteMember: (data: { email: string; role: string }) => apiClient.post('/team/invite', data),
   updateMember: (id: string, data: any) => apiClient.put(`/team/members/${id}`, data),
   removeMember: (id: string) => apiClient.delete(`/team/members/${id}`),
+  resetMemberPassword: (id: string) => apiClient.post(`/team/members/${id}/reset-password`),
 };
 
 export const notificationsAPI = {

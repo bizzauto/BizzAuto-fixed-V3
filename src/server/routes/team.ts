@@ -4,6 +4,7 @@ import { prisma } from '../db.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { checkUserLimit } from '../middleware/planLimits.js';
 import { hashPassword } from '../utils/auth.js';
+import { revokeAllUserTokens } from '../services/token-blacklist.service.js';
 
 const router = Router();
 
@@ -437,12 +438,12 @@ router.delete('/members/:id', requireRole('OWNER', 'ADMIN'), async (req: any, re
 
 router.post('/:id/reset-password', requireRole('OWNER', 'ADMIN'), async (req: any, res: any) => {
   try {
-    const user = await prisma.user.findFirst({
-      where: {
-        id: req.params.id,
-        businessId: req.user.businessId,
-      },
-    });
+    // SUPER_ADMIN can reset any user's password; OWNER/ADMIN are scoped to their business
+    const scope = req.user.role === 'SUPER_ADMIN'
+      ? { id: req.params.id }
+      : { id: req.params.id, businessId: req.user.businessId };
+
+    const user = await prisma.user.findFirst({ where: scope });
 
     if (!user) {
       return res.status(404).json({
@@ -456,9 +457,11 @@ router.post('/:id/reset-password', requireRole('OWNER', 'ADMIN'), async (req: an
     const hashedPassword = await hashPassword(tempPassword);
 
     await prisma.user.update({
-      where: { id: req.params.id, businessId: req.user.businessId },
+      where: { id: user.id },
       data: { password: hashedPassword },
     });
+
+    revokeAllUserTokens(user.id);
 
     res.json({
       success: true,

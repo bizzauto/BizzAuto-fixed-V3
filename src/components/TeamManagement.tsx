@@ -1,7 +1,7 @@
 ﻿import React, { useState, useEffect, useCallback } from 'react';
 import {
   Users, UserPlus, Search, Shield,
-  Edit3, Trash2, Crown, Ban, CheckCircle, RefreshCw
+  Edit3, Trash2, Crown, Ban, CheckCircle, RefreshCw, KeyRound, Copy
 } from 'lucide-react';
 import { teamAPI } from '../lib/api';
 
@@ -16,6 +16,9 @@ const TeamManagement: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showRoleModal, setShowRoleModal] = useState(false);
+  const [showResetPasswordModal, setShowResetPasswordModal] = useState(false);
+  const [resetPasswordLoading, setResetPasswordLoading] = useState(false);
+  const [tempPassword, setTempPassword] = useState<string | null>(null);
   const [selectedUser, setSelectedUser] = useState<any>(null);
   const [newUser, setNewUser] = useState({ email: '', name: '', role: 'MEMBER', phone: '' });
   const [team, setTeam] = useState<any[]>([]);
@@ -97,6 +100,31 @@ const TeamManagement: React.FC = () => {
       setShowRoleModal(false);
       showToast(`${selectedUser.name}'s role changed to ${role}`);
     }
+  };
+
+  const handleResetPassword = async () => {
+    if (!selectedUser) return;
+    setResetPasswordLoading(true);
+    try {
+      const res = await teamAPI.resetMemberPassword(selectedUser.id);
+      if (res.data?.success && res.data.tempPassword) {
+        setTempPassword(res.data.tempPassword);
+        showToast('Password reset successfully');
+      } else {
+        showToast(res.data?.error || 'Failed to reset password', 'error');
+      }
+    } catch (error: any) {
+      console.error('Failed to reset password:', error);
+      showToast(error?.response?.data?.error || 'Failed to reset password', 'error');
+    } finally {
+      setResetPasswordLoading(false);
+    }
+  };
+
+  const closeResetPasswordModal = () => {
+    setShowResetPasswordModal(false);
+    setTempPassword(null);
+    setSelectedUser(null);
   };
 
   const handleRemoveUser = async (userId: string) => {
@@ -271,6 +299,14 @@ const TeamManagement: React.FC = () => {
                   <td className="px-6 py-4">
                     <div className="flex items-center justify-end gap-1">
                       <button
+                        onClick={() => { setSelectedUser(member); setTempPassword(null); setShowResetPasswordModal(true); }}
+                        className="p-2 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                        title="Reset Password"
+                        aria-label={`Reset password for ${member.name || member.email}`}
+                      >
+                        <KeyRound size={16} />
+                      </button>
+                      <button
                         onClick={() => { setSelectedUser(member); setShowRoleModal(true); }}
                         className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                         title="Change Role"
@@ -419,6 +455,68 @@ const TeamManagement: React.FC = () => {
                   <span className="font-medium">{role.label}</span>
                 </button>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reset Password Modal */}
+      {showResetPasswordModal && selectedUser && (
+        <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-6">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+                <KeyRound size={22} className="text-amber-600" />
+                Reset Password
+              </h2>
+              <button onClick={closeResetPasswordModal} className="text-gray-400 hover:text-gray-600">
+                ✕
+              </button>
+            </div>
+
+            <p className="text-sm text-gray-600 mb-4">
+              Generate a new temporary password for <strong>{selectedUser.name || selectedUser.email}</strong>?
+              Their current password will stop working immediately.
+            </p>
+
+            {tempPassword && (
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Temporary Password</label>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 px-3 py-2 bg-gray-100 rounded-lg text-sm font-mono break-all select-all">
+                    {tempPassword}
+                  </code>
+                  <button
+                    onClick={() => {
+                      navigator.clipboard?.writeText(tempPassword);
+                      showToast('Temporary password copied');
+                    }}
+                    className="p-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                    title="Copy password"
+                  >
+                    <Copy size={16} />
+                  </button>
+                </div>
+                <p className="text-xs text-gray-500 mt-1">Copy it now — it will not be shown again.</p>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-3 mt-6">
+              <button
+                onClick={closeResetPasswordModal}
+                className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+              >
+                {tempPassword ? 'Done' : 'Cancel'}
+              </button>
+              {!tempPassword && (
+                <button
+                  onClick={handleResetPassword}
+                  disabled={resetPasswordLoading}
+                  className="px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 disabled:opacity-50"
+                >
+                  {resetPasswordLoading ? 'Resetting...' : 'Reset Password'}
+                </button>
+              )}
             </div>
           </div>
         </div>
