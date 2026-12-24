@@ -146,11 +146,11 @@ const Footer: React.FC = () => {
             </span>
             <span className="flex items-center gap-2">
               <Phone size={14} className="text-green-400" />
-              +91 98765 43210
+              9225513331
             </span>
             <span className="flex items-center gap-2">
               <MapPin size={14} className="text-red-400" />
-              Mumbai, India
+              Ambegaon BK, Pune, Maharashtra
             </span>
           </div>
           <div className="flex items-center gap-2 text-sm text-gray-500">

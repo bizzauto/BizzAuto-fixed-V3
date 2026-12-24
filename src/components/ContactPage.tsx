@@ -47,7 +47,7 @@ const ContactPage: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="font-semibold text-gray-900 mb-1">Call Us</h3>
-                  <p className="text-gray-600 text-sm">+91 98765 43210</p>
+                  <p className="text-gray-600 text-sm">9225513331</p>
                   <p className="text-gray-600 text-sm">Mon-Sat, 9 AM - 6 PM IST</p>
                 </div>
               </div>
@@ -60,7 +60,7 @@ const ContactPage: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="font-semibold text-gray-900 mb-1">WhatsApp</h3>
-                  <p className="text-gray-600 text-sm">+91 98765 43210</p>
+                  <p className="text-gray-600 text-sm">9225513331</p>
                   <p className="text-gray-600 text-sm">Quick responses within minutes</p>
                 </div>
               </div>
@@ -73,8 +73,8 @@ const ContactPage: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="font-semibold text-gray-900 mb-1">Office</h3>
-                  <p className="text-gray-600 text-sm">Mumbai, Maharashtra, India</p>
-                  <p className="text-gray-600 text-sm">400001</p>
+                  <p className="text-gray-600 text-sm">Ambegaon BK, Pune, Maharashtra</p>
+                  <p className="text-gray-600 text-sm">411043</p>
                 </div>
               </div>
             </div>
