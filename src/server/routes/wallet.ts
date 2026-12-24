@@ -1,18 +1,13 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../db.js';
 import { authenticate, AuthRequest } from '../middleware/auth.js';
-import Razorpay from 'razorpay';
+import { razorpay } from '../services/razorpay.service.js';
 
 const router = Router();
 
-// Initialize Razorpay
 if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
   console.warn('[Wallet] Razorpay keys not configured — wallet recharge will be unavailable');
 }
-const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID || '',
-  key_secret: process.env.RAZORPAY_KEY_SECRET || '',
-});
 
 const PLATFORM_MARGIN_PERCENT = 0.10;
 

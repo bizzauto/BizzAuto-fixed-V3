@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../db.js';
 import { authenticate, requireBusinessOwner } from '../middleware/auth.js';
 import { getUsageStats, PLAN_LIMITS } from '../middleware/planLimits.js';
-import razorpayService from '../services/razorpay.service.js';
+import razorpayService, { razorpay } from '../services/razorpay.service.js';
 import { AutoOnboardingService } from '../services/auto-onboarding.service.js';
 
 const router = Router();
@@ -212,12 +212,8 @@ router.post('/verify', authenticate, requireBusinessOwner, async (req: any, res:
       });
     }
 
-    // Fetch order from Razorpay to get authoritative plan and period (never trust client)
-    const Razorpay = (await import('razorpay')).default;
-    const razorpay = new Razorpay({
-      key_id: process.env.RAZORPAY_KEY_ID || '',
-      key_secret: process.env.RAZORPAY_KEY_SECRET || '',
-    });
+    // Fetch order from Razorpay to get authoritative plan and period (never trust client).
+    // The shared client is lazy, so missing payment credentials do not crash server startup.
     const order = await razorpay.orders.fetch(razorpay_order_id);
     if (!order || order.status !== 'paid') {
       return res.status(400).json({ success: false, error: 'Payment not completed' });
