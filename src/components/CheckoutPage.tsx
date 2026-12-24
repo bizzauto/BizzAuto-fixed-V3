@@ -1,5 +1,5 @@
 ﻿import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { CreditCard, Truck, Check, ArrowLeft, Tag, MapPin, Package, Loader2, Smartphone, Building2, Wallet, Banknote } from 'lucide-react';
 import apiClient from '../lib/api';
 import { useToast } from './Toast';
@@ -9,14 +9,18 @@ interface CartItem {
   id: string;
   product: { id: string; name: string; price: number; images: string[]; mainImage?: string };
   quantity: number;
+  variantId?: string;
   variantName?: string;
   variantPrice?: number;
 }
 
 const CheckoutPage: React.FC = () => {
   const navigate = useNavigate();
+  const { businessId } = useParams<{ businessId?: string }>();
   const { error: showError, success: showSuccess } = useToast();
   const { user } = useAuthStore();
+  const isPublicMode = Boolean(businessId);
+  const publicApiBase = businessId ? `/store/${businessId}` : null;
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
@@ -34,44 +38,49 @@ const CheckoutPage: React.FC = () => {
   });
   const [paymentMethod, setPaymentMethod] = useState<'upi' | 'card' | 'netbanking' | 'wallet' | 'cod'>('upi');
 
+  const loadLocalCart = useCallback((): CartItem[] => {
+    try {
+      const localCart = JSON.parse(localStorage.getItem('store_cart') || '[]');
+      return localCart.map((item: any, idx: number) => ({
+        id: `local-${idx}`,
+        product: {
+          id: item.product.id,
+          name: item.product.name,
+          price: item.product.price,
+          images: item.product.images || [],
+          mainImage: item.product.mainImage,
+        },
+        quantity: item.quantity,
+        variantId: item.variant?.id,
+        variantName: item.variant?.name,
+        variantPrice: item.variant?.price,
+      }));
+    } catch {
+      return [];
+    }
+  }, []);
+
   const fetchCart = useCallback(async () => {
     try {
+      if (isPublicMode) {
+        const localCart = loadLocalCart();
+        if (localCart.length > 0) setCartItems(localCart);
+        else navigate(`/store/${businessId}`);
+        return;
+      }
+
       const res = await apiClient.get('/ecommerce/cart');
       const cartData = res.data?.data;
-      if (cartData?.items) {
-        setCartItems(cartData.items);
-      } else {
-        // Try localStorage cart for public mode
-        const localCart = JSON.parse(localStorage.getItem('store_cart') || '[]');
-        if (localCart.length > 0) {
-          setCartItems(localCart.map((item: any, idx: number) => ({
-            id: `local-${idx}`,
-            product: { id: item.product.id, name: item.product.name, price: item.product.price, images: item.product.images || [], mainImage: item.product.mainImage },
-            quantity: item.quantity,
-            variantName: item.variant?.name,
-            variantPrice: item.variant?.price,
-          })));
-        } else {
-          navigate('/store');
-        }
-      }
+      if (cartData?.items?.length) setCartItems(cartData.items);
+      else navigate('/store');
     } catch {
-      const localCart = JSON.parse(localStorage.getItem('store_cart') || '[]');
-      if (localCart.length > 0) {
-        setCartItems(localCart.map((item: any, idx: number) => ({
-          id: `local-${idx}`,
-          product: { id: item.product.id, name: item.product.name, price: item.product.price, images: item.product.images || [], mainImage: item.product.mainImage },
-          quantity: item.quantity,
-          variantName: item.variant?.name,
-          variantPrice: item.variant?.price,
-        })));
-      } else {
-        navigate('/store');
-      }
+      const localCart = loadLocalCart();
+      if (isPublicMode && localCart.length > 0) setCartItems(localCart);
+      else navigate(isPublicMode ? `/store/${businessId}` : '/store');
     } finally {
       setLoading(false);
     }
-  }, [navigate]);
+  }, [businessId, isPublicMode, loadLocalCart, navigate]);
 
   useEffect(() => {
     fetchCart();
@@ -99,7 +108,10 @@ const CheckoutPage: React.FC = () => {
   const applyCoupon = async () => {
     if (!couponCode.trim()) return;
     try {
-      const res = await apiClient.post('/ecommerce/coupons/validate', { code: couponCode, cartTotal: subtotal });
+      const res = await apiClient.post(
+        isPublicMode ? `${publicApiBase}/coupons/validate` : '/ecommerce/coupons/validate',
+        { code: couponCode, cartTotal: subtotal },
+      );
       setAppliedCoupon(res.data?.data);
       setCouponCode('');
       showSuccess('Coupon applied!');
@@ -130,17 +142,39 @@ const CheckoutPage: React.FC = () => {
 
     setProcessing(true);
     try {
-      const res = await apiClient.post('/ecommerce/checkout', {
-        shippingAddress,
-        couponCode: appliedCoupon?.code || null,
-        paymentMethod,
-        notes: '',
-        shipping,
-        gst: gstAmount,
-        total,
-      });
+      const res = isPublicMode
+        ? await apiClient.post(`${publicApiBase}/orders`, {
+            customerName: shippingAddress.name,
+            customerPhone: shippingAddress.phone,
+            customerEmail: shippingAddress.email || undefined,
+            items: cartItems.map(item => ({
+              productId: item.product.id,
+              quantity: item.quantity,
+              variantId: item.variantId,
+              variantName: item.variantName,
+            })),
+            shippingAddress,
+            couponCode: appliedCoupon?.code || null,
+            paymentMethod: paymentMethod === 'cod' ? 'cod' : 'razorpay',
+            notes: '',
+          })
+        : await apiClient.post('/ecommerce/checkout', {
+            shippingAddress,
+            couponCode: appliedCoupon?.code || null,
+            paymentMethod,
+            notes: '',
+            shipping,
+            gst: gstAmount,
+            total,
+          });
 
       const order = res.data?.data;
+      const trackingPath = isPublicMode
+        ? `/store/${businessId}/order-tracking/${order.orderNumber}`
+        : `/order-tracking/${order.orderNumber}`;
+      const verifyPath = isPublicMode
+        ? `${publicApiBase}/orders/${order.id}/verify-payment`
+        : `/ecommerce/orders/${order.id}/verify-payment`;
 
       if (paymentMethod !== 'cod' && order?.razorpayOrder) {
         const loaded = await loadRazorpay();
@@ -150,14 +184,7 @@ const CheckoutPage: React.FC = () => {
           return;
         }
 
-        // Map our payment methods to Razorpay methods
-        const razorpayMethodMap: Record<string, string> = {
-          upi: 'upi',
-          card: 'card',
-          netbanking: 'netbanking',
-          wallet: 'wallet',
-        };
-
+        const razorpayMethodMap: Record<string, string> = { upi: 'upi', card: 'card', netbanking: 'netbanking', wallet: 'wallet' };
         const options = {
           key: order.razorpayOrder.key_id || import.meta.env.VITE_RAZORPAY_KEY_ID,
           amount: order.razorpayOrder.amount,
@@ -168,29 +195,26 @@ const CheckoutPage: React.FC = () => {
           method: razorpayMethodMap[paymentMethod] || 'upi',
           handler: async (response: any) => {
             try {
-              await apiClient.post(`/ecommerce/orders/${order.id}/verify-payment`, {
+              await apiClient.post(verifyPath, {
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_signature: response.razorpay_signature,
               });
               showSuccess('Payment successful!');
-              navigate(`/order-tracking/${order.orderNumber}`);
+              if (isPublicMode) localStorage.removeItem('store_cart');
+              navigate(trackingPath);
             } catch {
               showError('Payment verification failed. Contact support.');
-              navigate(`/order-tracking/${order.orderNumber}`);
+              navigate(trackingPath);
             }
           },
-          prefill: {
-            name: shippingAddress.name,
-            email: shippingAddress.email,
-            contact: shippingAddress.phone,
-          },
+          prefill: { name: shippingAddress.name, email: shippingAddress.email, contact: shippingAddress.phone },
           theme: { color: '#3B82F6' },
           modal: {
             ondismiss: () => {
               setProcessing(false);
               showSuccess('Order placed! You can pay later.');
-              navigate(`/order-tracking/${order.orderNumber}`);
+              navigate(trackingPath);
             },
           },
         };
@@ -199,7 +223,8 @@ const CheckoutPage: React.FC = () => {
         rzp.open();
       } else {
         showSuccess('Order placed successfully!');
-        navigate(`/order-tracking/${order.orderNumber}`);
+        if (isPublicMode) localStorage.removeItem('store_cart');
+        navigate(trackingPath);
       }
     } catch (err: any) {
       showError(err.response?.data?.error || 'Failed to place order');

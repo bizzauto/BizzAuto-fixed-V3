@@ -1,13 +1,14 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../db.js';
 import crypto from 'crypto';
+import { authenticate, AuthRequest } from '../middleware/auth.js';
 
 const router = Router();
 
 // GET /api/sso - List SSO configs
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const businessId = (req as any).businessId;
+    const businessId = req.user.businessId;
     const configs = await (prisma as any).sSOConfig.findMany({
       where: { businessId },
       select: { id: true, provider: true, clientId: true, domain: true, enabled: true, createdAt: true },
@@ -21,9 +22,9 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 // POST /api/sso - Create SSO config
-router.post('/', async (req: Request, res: Response) => {
+router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const businessId = (req as any).businessId;
+    const businessId = req.user.businessId;
     const { provider, clientId, clientSecret, domain } = req.body;
 
     if (!provider) return res.status(400).json({ success: false, error: 'Provider is required' });
@@ -62,9 +63,9 @@ router.post('/', async (req: Request, res: Response) => {
 });
 
 // PUT /api/sso/:id - Update SSO config
-router.put('/:id', async (req: Request, res: Response) => {
+router.put('/:id', authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const businessId = (req as any).businessId;
+    const businessId = req.user.businessId;
     const { clientId, clientSecret, domain, enabled } = req.body;
 
     const existing = await (prisma as any).sSOConfig.findFirst({ where: { id: req.params.id, businessId } });
@@ -93,9 +94,9 @@ router.put('/:id', async (req: Request, res: Response) => {
 });
 
 // DELETE /api/sso/:id - Delete SSO config
-router.delete('/:id', async (req: Request, res: Response) => {
+router.delete('/:id', authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const businessId = (req as any).businessId;
+    const businessId = req.user.businessId;
     const existing = await (prisma as any).sSOConfig.findFirst({ where: { id: req.params.id, businessId } });
     if (!existing) return res.status(404).json({ success: false, error: 'SSO config not found' });
 
@@ -108,9 +109,9 @@ router.delete('/:id', async (req: Request, res: Response) => {
 });
 
 // GET /api/sso/auth/:provider - Initiate SSO login (generates redirect URL)
-router.get('/auth/:provider', async (req: Request, res: Response) => {
+router.get('/auth/:provider', authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const businessId = (req as any).businessId;
+    const businessId = req.user.businessId;
     const { provider } = req.params;
 
     const config = await (prisma as any).sSOConfig.findFirst({

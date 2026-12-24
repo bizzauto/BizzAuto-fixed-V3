@@ -8,24 +8,25 @@ import {
   Hash, Tag as TagIcon, Upload, Star, Archive
 } from 'lucide-react';
 import { useAuthStore } from '../lib/authStore';
+import { authFetch } from '../lib/api';
 
 const blogAPI = {
-  list: (params?: any) => fetch(`/api/blog/posts?${new URLSearchParams(params || {})}`).then(r => r.json()),
-  get: (id: string) => fetch(`/api/blog/posts/${id}`).then(r => r.json()),
-  create: (data: any) => fetch('/api/blog/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).then(r => r.json()),
-  update: (id: string, data: any) => fetch(`/api/blog/posts/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).then(r => r.json()),
-  delete: (id: string) => fetch(`/api/blog/posts/${id}`, { method: 'DELETE' }).then(r => r.json()),
-  publish: (id: string) => fetch(`/api/blog/posts/${id}/publish`, { method: 'POST' }).then(r => r.json()),
-  unpublish: (id: string) => fetch(`/api/blog/posts/${id}/unpublish`, { method: 'POST' }).then(r => r.json()),
-  categories: () => fetch('/api/blog/categories').then(r => r.json()),
-  createCategory: (data: any) => fetch('/api/blog/categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).then(r => r.json()),
-  updateCategory: (id: string, data: any) => fetch(`/api/blog/categories/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).then(r => r.json()),
-  deleteCategory: (id: string) => fetch(`/api/blog/categories/${id}`, { method: 'DELETE' }).then(r => r.json()),
-  comments: (postId: string) => fetch(`/api/blog/posts/${postId}/comments`).then(r => r.json()),
-  approveComment: (postId: string, commentId: string) => fetch(`/api/blog/posts/${postId}/comments/${commentId}/approve`, { method: 'POST' }).then(r => r.json()),
-  rejectComment: (postId: string, commentId: string) => fetch(`/api/blog/posts/${postId}/comments/${commentId}/reject`, { method: 'POST' }).then(r => r.json()),
-  deleteComment: (postId: string, commentId: string) => fetch(`/api/blog/posts/${postId}/comments/${commentId}`, { method: 'DELETE' }).then(r => r.json()),
-  stats: () => fetch('/api/blog/stats').then(r => r.json()),
+  list: (params?: any) => authFetch(`/api/blog/posts?${new URLSearchParams(params || {})}`).then(r => r.json()),
+  get: (id: string) => authFetch(`/api/blog/posts/${id}`).then(r => r.json()),
+  create: (data: any) => authFetch('/api/blog/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).then(r => r.json()),
+  update: (id: string, data: any) => authFetch(`/api/blog/posts/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).then(r => r.json()),
+  delete: (id: string) => authFetch(`/api/blog/posts/${id}`, { method: 'DELETE' }).then(r => r.json()),
+  publish: (id: string) => authFetch(`/api/blog/posts/${id}/publish`, { method: 'PATCH' }).then(r => r.json()),
+  unpublish: (id: string) => authFetch(`/api/blog/posts/${id}/publish`, { method: 'PATCH' }).then(r => r.json()),
+  categories: () => authFetch('/api/blog/categories').then(r => r.json()),
+  createCategory: (data: any) => authFetch('/api/blog/categories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).then(r => r.json()),
+  updateCategory: (id: string, data: any) => authFetch(`/api/blog/categories/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).then(r => r.json()),
+  deleteCategory: (id: string) => authFetch(`/api/blog/categories/${id}`, { method: 'DELETE' }).then(r => r.json()),
+  comments: (postId: string) => authFetch(`/api/blog/posts/${postId}/comments`).then(r => r.json()),
+  approveComment: (_postId: string, commentId: string) => authFetch(`/api/blog/comments/${commentId}/approve`, { method: 'PATCH' }).then(r => r.json()),
+  rejectComment: (_postId: string, commentId: string) => authFetch(`/api/blog/comments/${commentId}/reject`, { method: 'PATCH' }).then(r => r.json()),
+  deleteComment: (_postId: string, commentId: string) => authFetch(`/api/blog/comments/${commentId}`, { method: 'DELETE' }).then(r => r.json()),
+  stats: () => authFetch('/api/blog/stats').then(r => r.json()),
 };
 
 interface BlogPost {

@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Calendar, Clock, User, Phone, Mail, Copy, Code, CheckCircle2, Settings, Globe, Loader2 } from 'lucide-react';
+import apiClient from '../lib/api';
+import { useAuthStore } from '../lib/authStore';
 
 interface AppointmentType {
   id: string;
@@ -18,6 +20,7 @@ interface Appointment {
 }
 
 export default function AppointmentBookingPage() {
+  const { user } = useAuthStore();
   const [types] = useState<AppointmentType[]>([
     { id: '1', name: 'Consultation', duration: 30, price: 0, active: true },
     { id: '2', name: 'Service Appointment', duration: 60, price: 500, active: true },
@@ -26,15 +29,16 @@ export default function AppointmentBookingPage() {
   const [copied, setCopied] = useState(false);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loadingAppointments, setLoadingAppointments] = useState(true);
-
-  const embedCode = `<iframe src="${window.location.origin}/booking-widget" width="100%" height="600" frameborder="0"></iframe>`;
+  const embedCode = `<iframe src="${window.location.origin}/booking-widget?businessId=${encodeURIComponent(user?.businessId || '')}" width="100%" height="600" frameborder="0" title="Book an appointment"></iframe>`;
 
   const fetchUpcomingAppointments = useCallback(async () => {
     try {
       setLoadingAppointments(true);
       const today = new Date().toISOString().split('T')[0];
-      const res = await fetch(`/api/appointments?status=confirmed&date=${today}&limit=10`, { credentials: 'include' });
-      const data = await res.json();
+      const res = await apiClient.get('/appointments', {
+        params: { status: 'confirmed', date: today, limit: 10 },
+      });
+      const data = res.data;
       if (data.success) {
         setAppointments(data.data.appointments || []);
       }
@@ -42,7 +46,9 @@ export default function AppointmentBookingPage() {
     finally { setLoadingAppointments(false); }
   }, []);
 
-  useEffect(() => { fetchUpcomingAppointments(); }, [fetchUpcomingAppointments]);
+  useEffect(() => {
+    fetchUpcomingAppointments();
+  }, [fetchUpcomingAppointments]);
 
   const copyEmbed = () => {
     navigator.clipboard.writeText(embedCode);

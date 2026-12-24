@@ -33,7 +33,7 @@ const StatusPage: React.FC = () => {
   const checkStatus = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/health');
+      const res = await fetch('/health');
       if (res.ok) {
         setServices(prev => prev.map(s => ({
           ...s,

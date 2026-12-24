@@ -2,11 +2,22 @@ import Razorpay from 'razorpay';
 import crypto from 'crypto';
 import { prisma } from '../db.js';
 
-// Initialize Razorpay
-const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID!,
-  key_secret: process.env.RAZORPAY_KEY_SECRET!,
-});
+// Initialize Razorpay lazily so the API can start when payments are not configured.
+// Payment endpoints return a clear configuration error instead of crashing the server at import time.
+let razorpayClient: any = null;
+
+const getRazorpayClient = () => {
+  const keyId = process.env.RAZORPAY_KEY_ID;
+  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+  if (!keyId || !keySecret) {
+    throw new Error('Razorpay is not configured');
+  }
+
+  if (!razorpayClient) {
+    razorpayClient = new Razorpay({ key_id: keyId, key_secret: keySecret });
+  }
+  return razorpayClient;
+};
 
 // Plan pricing
 export const PLAN_PRICES: Record<string, { month: number; year: number }> = {
@@ -51,7 +62,7 @@ export const createRazorpayOrder = async (
       },
     };
 
-    const order = await razorpay.orders.create(options);
+    const order = await getRazorpayClient().orders.create(options);
 
     return {
       success: true,
@@ -296,7 +307,7 @@ export const createSubscriptionPlan = async (
   interval: string
 ) => {
   try {
-    const plan = await razorpay.plans.create({
+    const plan = await getRazorpayClient().plans.create({
       period: interval === 'month' ? 'monthly' : 'yearly',
       interval: 1, // Every 1 period
       item: {
@@ -330,7 +341,7 @@ export const createSubscription = async (
   total_count: number
 ) => {
   try {
-    const subscription = await (razorpay.subscriptions.create as any)({
+    const subscription = await (getRazorpayClient().subscriptions.create as any)({
       plan_id: planId,
       customer_id: customerId,
       total_count,
@@ -353,7 +364,7 @@ export const createSubscription = async (
 // Cancel subscription
 export const cancelSubscription = async (subscriptionId: string) => {
   try {
-    const subscription = await razorpay.subscriptions.cancel(subscriptionId);
+    const subscription = await getRazorpayClient().subscriptions.cancel(subscriptionId);
     return {
       success: true,
       data: subscription,
@@ -370,7 +381,7 @@ export const cancelSubscription = async (subscriptionId: string) => {
 // Fetch subscription
 export const fetchSubscription = async (subscriptionId: string) => {
   try {
-    const subscription = await razorpay.subscriptions.fetch(subscriptionId);
+    const subscription = await getRazorpayClient().subscriptions.fetch(subscriptionId);
     return {
       success: true,
       data: subscription,
@@ -384,7 +395,10 @@ export const fetchSubscription = async (subscriptionId: string) => {
   }
 };
 
-export { razorpay };
+// Backwards-compatible lazy proxy for modules that access Razorpay directly.
+export const razorpay = new Proxy({}, {
+  get: (_target, property: string) => getRazorpayClient()[property],
+}) as any;
 
 export default {
   createRazorpayOrder,

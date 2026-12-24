@@ -446,6 +446,50 @@ router.patch('/comments/:id/approve', authenticate, requireRole('OWNER', 'ADMIN'
   }
 });
 
+// Explicitly reject a comment without relying on toggle semantics.
+router.patch('/comments/:id/reject', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+  try {
+    const commentId = req.params.id as string;
+    const comment = await prisma.blogComment.findFirst({
+      where: { id: commentId, businessId: req.user.businessId },
+    });
+
+    if (!comment) {
+      return res.status(404).json({ success: false, error: 'Comment not found' });
+    }
+
+    const updated = await prisma.blogComment.update({
+      where: { id: commentId },
+      data: { isApproved: false },
+    });
+
+    res.json({ success: true, data: updated });
+  } catch (error: any) {
+    console.error('Reject blog comment error:', error);
+    res.status(500).json({ success: false, error: 'Failed to reject comment', details: error.message });
+  }
+});
+
+// Delete a comment from the current business.
+router.delete('/comments/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+  try {
+    const commentId = req.params.id as string;
+    const comment = await prisma.blogComment.findFirst({
+      where: { id: commentId, businessId: req.user.businessId },
+    });
+
+    if (!comment) {
+      return res.status(404).json({ success: false, error: 'Comment not found' });
+    }
+
+    await prisma.blogComment.delete({ where: { id: commentId } });
+    res.json({ success: true, message: 'Comment deleted' });
+  } catch (error: any) {
+    console.error('Delete blog comment error:', error);
+    res.status(500).json({ success: false, error: 'Failed to delete comment', details: error.message });
+  }
+});
+
 // ==================== PUBLIC ROUTES ====================
 
 // List published posts (paginated, by category/tag)

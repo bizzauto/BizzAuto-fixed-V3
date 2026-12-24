@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { useEffect } from 'react';
 import { useAuthStore } from './lib/authStore';
 import { MobileApp } from './lib/capacitor-app';
@@ -113,6 +113,8 @@ const FunnelEditorPage = lazy(() => import('./components/FunnelEditorPage'));
 const FunnelPreviewPage = lazy(() => import('./components/FunnelPreviewPage'));
 const SurveyBuilder = lazy(() => import('./components/SurveyBuilder'));
 const CourseBuilder = lazy(() => import('./components/CourseBuilder'));
+const CourseDetailPage = lazy(() => import('./components/CourseDetailPage'));
+const ProductDetailPage = lazy(() => import('./components/ProductDetailPage'));
 const TriggerLinks = lazy(() => import('./components/TriggerLinks'));
 const PaymentLinks = lazy(() => import('./components/PaymentLinks'));
 const ClientPortal = lazy(() => import('./components/ClientPortal'));
@@ -140,6 +142,7 @@ const CampaignROIPage = lazy(() => import('./components/CampaignROIPage'));
 const CustomerJourneyPage = lazy(() => import('./components/CustomerJourneyPage'));
 const BulkMessagingPage = lazy(() => import('./components/BulkMessagingPage'));
 const AppointmentBookingPage = lazy(() => import('./components/AppointmentBookingPage'));
+const PublicBookingWidget = lazy(() => import('./components/PublicBookingWidget'));
 const InventoryManagementPage = lazy(() => import('./components/InventoryManagementPage'));
 const SSOConfigPage = lazy(() => import('./components/SSOConfigPage'));
 const CustomRolesPage = lazy(() => import('./components/CustomRolesPage'));
@@ -160,6 +163,11 @@ const ResellerAuthPage = lazy(() => import('./components/ResellerAuthPage'));
 const WhiteLabelSettingsPage = lazy(() => import('./components/WhiteLabelSettingsPage'));
 
 // Protected Route Component
+const WorkflowEditorRoute: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
+  return <WorkflowBuilder workflowId={id} />;
+};
+
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, isInitialized, onboardingCompleted } = useAuthStore();
   const location = useLocation();
@@ -370,8 +378,15 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
-      <Route path="/store" element={<PublicStorefront />} />
+      <Route path="/store" element={
+        <ProtectedRoute>
+          <PublicStorefront />
+        </ProtectedRoute>
+      } />
       <Route path="/store/:businessId" element={<PublicStorefront />} />
+      {/* Public iframe target used by the appointment embed code. */}
+      <Route path="/booking-widget" element={<PublicBookingWidget />} />
+      <Route path="/checkout/:businessId" element={<CheckoutPage />} />
       <Route path="/checkout" element={
         <ProtectedRoute>
           <CheckoutPage />
@@ -387,6 +402,7 @@ function AppRoutes() {
           <OrderTrackingPage />
         </ProtectedRoute>
       } />
+      <Route path="/store/:businessId/order-tracking/:orderNumber" element={<OrderTrackingPage />} />
       <Route path="/store-share" element={
         <ProtectedRoute>
           <ModeAwareAuthLayout>
@@ -443,10 +459,24 @@ function AppRoutes() {
           </ModeAwareAuthLayout>
         </ProtectedRoute>
       } />
-      <Route path="/analytics" element={<Navigate to="/dashboard" replace />} />
+      <Route
+        path="/analytics"
+        element={
+          <ProtectedRoute>
+            <ModeAwareAuthLayout>
+              <SalesAnalyticsPage />
+            </ModeAwareAuthLayout>
+          </ProtectedRoute>
+        }
+      />
       <Route path="/my-account" element={
         <ProtectedRoute>
           <CustomerAccountPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/product/:id" element={
+        <ProtectedRoute>
+          <ProductDetailPage />
         </ProtectedRoute>
       } />
       <Route path="/bulk-import" element={
@@ -533,7 +563,36 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
-      <Route path="/reports" element={<Navigate to="/dashboard" replace />} />
+      <Route
+        path="/automation/workflow/new"
+        element={
+          <ProtectedRoute>
+            <ModeAwareAuthLayout>
+              <WorkflowBuilder workflowId="new" />
+            </ModeAwareAuthLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/automation/workflow/:id"
+        element={
+          <ProtectedRoute>
+            <ModeAwareAuthLayout>
+              <WorkflowEditorRoute />
+            </ModeAwareAuthLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/reports"
+        element={
+          <ProtectedRoute>
+            <ModeAwareAuthLayout>
+              <ReportsPage />
+            </ModeAwareAuthLayout>
+          </ProtectedRoute>
+        }
+      />
       <Route
         path="/import-leads"
         element={
@@ -638,6 +697,16 @@ function AppRoutes() {
           <ProtectedRoute>
             <ModeAwareAuthLayout>
               <CourseBuilder />
+            </ModeAwareAuthLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/courses/:id"
+        element={
+          <ProtectedRoute>
+            <ModeAwareAuthLayout>
+              <CourseDetailPage />
             </ModeAwareAuthLayout>
           </ProtectedRoute>
         }

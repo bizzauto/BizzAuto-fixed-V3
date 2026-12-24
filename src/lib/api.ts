@@ -31,6 +31,25 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
+// Fetch helper for legacy components that still use the Fetch API.
+// It keeps the same response semantics while applying the auth and CSRF headers
+// used by apiClient, so protected endpoints do not silently receive 401s.
+export const authFetch = (input: RequestInfo | URL, init: RequestInit = {}) => {
+  const headers = new Headers(init.headers);
+  const token = localStorage.getItem('token');
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const method = (init.method || 'GET').toLowerCase();
+  const csrfToken = localStorage.getItem('csrfToken');
+  if (csrfToken && !['get', 'head', 'options'].includes(method)) {
+    headers.set('X-CSRF-Token', csrfToken);
+  }
+
+  return fetch(input, { ...init, headers });
+};
+
 // Response interceptor - Handle errors + JWT refresh token rotation
 let isRefreshing = false;
 let failedQueue: Array<{ resolve: (token: string) => void; reject: (err: any) => void }> = [];

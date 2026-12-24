@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useToast } from '../components/Toast';
+import apiClient from '../lib/api';
 import { Shield, Key, Plus, CheckCircle2, Settings, Globe, Lock, Loader2, X, Trash2 } from 'lucide-react';
 
 interface SSOProvider {
@@ -23,8 +24,8 @@ export default function SSOConfigPage() {
 
   const loadProviders = async () => {
     try {
-      const res = await fetch('/api/sso');
-      const data = await res.json();
+      const res = await apiClient.get('/sso');
+      const data = res.data;
       if (data.success) {
         setProviders(data.data.configs.map((c: any) => ({
           id: c.id,
@@ -43,12 +44,8 @@ export default function SSOConfigPage() {
     if (!newProvider.clientId.trim()) { toast.error('Client ID is required'); return; }
     try {
       setSaving(true);
-      const res = await fetch('/api/sso', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newProvider),
-      });
-      const data = await res.json();
+      const res = await apiClient.post('/sso', newProvider);
+      const data = res.data;
       if (data.success) {
         const p = data.data.config;
         setProviders(prev => [...prev, { id: p.id, name: `${p.provider.charAt(0).toUpperCase() + p.provider.slice(1)} SSO`, provider: p.provider, clientId: p.clientId, domain: p.domain, enabled: p.enabled }]);
@@ -64,12 +61,8 @@ export default function SSOConfigPage() {
     const prov = providers.find(p => p.id === id);
     if (!prov) return;
     try {
-      const res = await fetch(`/api/sso/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: !prov.enabled }),
-      });
-      const data = await res.json();
+      const res = await apiClient.put(`/sso/${id}`, { enabled: !prov.enabled });
+      const data = res.data;
       if (data.success) {
         setProviders(prev => prev.map(p => p.id === id ? { ...p, enabled: !p.enabled } : p));
         toast.success('Provider updated');
@@ -80,8 +73,8 @@ export default function SSOConfigPage() {
   const deleteProvider = async (id: string) => {
     if (!confirm('Delete this SSO provider?')) return;
     try {
-      const res = await fetch(`/api/sso/${id}`, { method: 'DELETE' });
-      const data = await res.json();
+      const res = await apiClient.delete(`/sso/${id}`);
+      const data = res.data;
       if (data.success) {
         setProviders(prev => prev.filter(p => p.id !== id));
         toast.success('Provider deleted');

@@ -26,9 +26,10 @@ export default function DataBackupPage() {
   const createBackup = async () => {
     setCreating(true);
     try {
-      const res = await fetch('/api/backup/create', {
+      const res = await fetch('/api/ai/backup', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ type: 'full', include: ['contacts', 'leads', 'appointments'] }),
       });
       const data = await res.json();
       if (data.success) {

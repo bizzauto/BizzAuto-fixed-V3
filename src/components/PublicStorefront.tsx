@@ -56,11 +56,17 @@ const PublicStorefront: React.FC = () => {
     try { localStorage.setItem('store_cart', JSON.stringify(items)); } catch {}
   };
   const loadCartLocal = (): CartItem[] => {
-    try { return JSON.parse(localStorage.getItem('store_cart') || '[]'); } catch { return []; }
+    try {
+      const items = JSON.parse(localStorage.getItem('store_cart') || '[]');
+      return items.map((item: CartItem) => ({
+        ...item,
+        id: item.id || `${item.product.id}-${item.variant?.id || 'default'}`,
+      }));
+    } catch { return []; }
   };
 
   const isPublicMode = !!urlBusinessId;
-  const apiBase = isPublicMode ? `/api/store/${urlBusinessId}` : '/api/ecommerce';
+  const apiBase = isPublicMode ? `/store/${urlBusinessId}` : '/ecommerce';
 
   const fetchProducts = useCallback(async () => {
     try {
@@ -113,7 +119,7 @@ const PublicStorefront: React.FC = () => {
     if (isPublicMode) {
       setCart(loadCartLocal());
       if (urlBusinessId) {
-        apiClient.get(`/api/store/${urlBusinessId}/store`).then(res => setStoreInfo(res.data?.data)).catch(() => {});
+        apiClient.get(`/store/${urlBusinessId}`).then(res => setStoreInfo(res.data?.data)).catch(() => {});
       }
     }
   }, [fetchProducts, fetchCart, isPublicMode, urlBusinessId]);
@@ -153,7 +159,7 @@ const PublicStorefront: React.FC = () => {
                 ? { ...item, quantity: item.quantity + quantity }
                 : item
             )
-          : [...prev, { product, quantity, variant }];
+          : [...prev, { id: `${product.id}-${variant?.id || 'default'}`, product, quantity, variant }];
         saveCartLocal(newCart);
         return newCart;
       });
@@ -181,11 +187,13 @@ const PublicStorefront: React.FC = () => {
 
   const updateQuantity = async (itemId: string, newQuantity: number) => {
     if (isPublicMode) {
-      if (newQuantity <= 0) {
-        setCart(prev => prev.filter(item => item.id !== itemId));
-      } else {
-        setCart(prev => prev.map(item => item.id === itemId ? { ...item, quantity: newQuantity } : item));
-      }
+      setCart(prev => {
+        const next = newQuantity <= 0
+          ? prev.filter(item => item.id !== itemId)
+          : prev.map(item => item.id === itemId ? { ...item, quantity: newQuantity } : item);
+        saveCartLocal(next);
+        return next;
+      });
       return;
     }
     if (newQuantity <= 0) {
@@ -202,7 +210,11 @@ const PublicStorefront: React.FC = () => {
 
   const removeItem = async (itemId: string) => {
     if (isPublicMode) {
-      setCart(prev => prev.filter(item => item.id !== itemId));
+      setCart(prev => {
+        const next = prev.filter(item => item.id !== itemId);
+        saveCartLocal(next);
+        return next;
+      });
       return;
     }
     try {
@@ -216,8 +228,8 @@ const PublicStorefront: React.FC = () => {
   const applyCoupon = async () => {
     if (!couponCode.trim()) return;
     try {
-      const subtotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-      const url = isPublicMode ? `/api/store/${urlBusinessId}/coupons/validate` : '/ecommerce/coupons/validate';
+      const subtotal = cart.reduce((sum, item) => sum + (item.variant?.price || item.product.price) * item.quantity, 0);
+      const url = isPublicMode ? `${apiBase}/coupons/validate` : '/ecommerce/coupons/validate';
       const res = await apiClient.post(url, { code: couponCode, cartTotal: subtotal });
       setAppliedCoupon(res.data?.data);
       setCouponCode('');
@@ -227,7 +239,7 @@ const PublicStorefront: React.FC = () => {
     }
   };
 
-  const subtotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
+  const subtotal = cart.reduce((sum, item) => sum + (item.variant?.price || item.product.price) * item.quantity, 0);
   const discount = appliedCoupon
     ? appliedCoupon.type === 'PERCENTAGE'
       ? (subtotal * appliedCoupon.value) / 100
@@ -563,7 +575,7 @@ const PublicStorefront: React.FC = () => {
                         <div className="flex-1 min-w-0">
                           <p className="font-medium text-gray-900 dark:text-white text-xs sm:text-sm truncate">{item.product.name}</p>
                           {item.variant && <p className="text-[10px] sm:text-xs text-gray-500 truncate">{item.variant.name}</p>}
-                          <p className="text-xs sm:text-sm font-semibold text-blue-600">₹{item.product.price}</p>
+                          <p className="text-xs sm:text-sm font-semibold text-blue-600">₹{item.variant?.price || item.product.price}</p>
                         </div>
                         <div className="flex items-center gap-0.5 sm:gap-1 flex-shrink-0">
                           <button onClick={() => item.id && updateQuantity(item.id, item.quantity - 1)} className="p-1 sm:p-1 bg-gray-200 dark:bg-gray-600 rounded"><Minus size={12} className="sm:w-3.5 sm:h-3.5" /></button>

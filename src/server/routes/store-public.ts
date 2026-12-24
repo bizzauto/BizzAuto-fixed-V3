@@ -241,20 +241,28 @@ router.post('/store/:businessId/orders', async (req: TypedRequest, res: Response
 
     for (const item of items) {
       const product = await prisma.product.findFirst({
-        where: { id: item.productId, businessId, isActive: true },
+        where: { id: item.productId, businessId, isActive: true, status: 'active' },
+        include: { variants: true },
       });
       if (!product) {
         return res.status(400).json({ success: false, error: `Product ${item.productId} not found` });
       }
-      if (product.trackInventory && product.quantity < (item.quantity || 1)) {
-        return res.status(400).json({ success: false, error: `"${product.name}" has only ${product.quantity} items in stock` });
+      const variant = item.variantId
+        ? product.variants.find((candidate: any) => candidate.id === item.variantId)
+        : undefined;
+      if (item.variantId && !variant) {
+        return res.status(400).json({ success: false, error: 'Product variant not found' });
       }
-      const price = item.price || product.price;
-      const qty = item.quantity || 1;
+      const qty = Math.max(1, Number(item.quantity) || 1);
+      const availableQuantity = variant?.quantity ?? product.quantity;
+      if (product.trackInventory && availableQuantity < qty) {
+        return res.status(400).json({ success: false, error: `"${product.name}" has only ${availableQuantity} items in stock` });
+      }
+      const price = variant?.price ?? product.price;
       subtotal += price * qty;
       orderItems.push({
         productId: item.productId,
-        name: product.name + (item.variantName ? ` (${item.variantName})` : ''),
+        name: product.name + (item.variantName ? ` (${item.variantName})` : variant ? ` (${variant.name})` : ''),
         quantity: qty,
         price,
         total: price * qty,
@@ -276,7 +284,10 @@ router.post('/store/:businessId/orders', async (req: TypedRequest, res: Response
       }
     }
 
-    const total = Math.max(0, subtotal - discount);
+    const afterDiscount = Math.max(0, subtotal - discount);
+    const shippingAmount = afterDiscount >= 500 ? 0 : afterDiscount >= 200 ? 49 : 99;
+    const taxAmount = Math.round(afterDiscount * 0.18);
+    const total = afterDiscount + shippingAmount + taxAmount;
     const orderNumber = `ORD-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
     const order = await prisma.$transaction(async (tx) => {
@@ -288,8 +299,8 @@ router.post('/store/:businessId/orders', async (req: TypedRequest, res: Response
           status: 'pending',
           paymentStatus: paymentMethod === 'cod' ? 'pending' : 'pending',
           subtotal,
-          taxAmount: 0,
-          shippingAmount: 0,
+          taxAmount,
+          shippingAmount,
           discountAmount: discount,
           total,
           shippingAddress: shippingAddress || null,
@@ -300,14 +311,27 @@ router.post('/store/:businessId/orders', async (req: TypedRequest, res: Response
         include: { items: true },
       });
 
-      // Decrease inventory
+      // Decrease inventory atomically after the validated order is created.
+      // The guarded update prevents concurrent checkouts from overselling stock.
       for (const item of items) {
         const product = await tx.product.findUnique({ where: { id: item.productId } });
-        if (product?.trackInventory) {
-          await tx.product.update({
-            where: { id: item.productId },
-            data: { quantity: { decrement: item.quantity || 1 } },
-          });
+        if (!product?.trackInventory) continue;
+
+        const quantity = Math.max(1, Number(item.quantity) || 1);
+        const updated = item.variantId
+          ? await tx.productVariant.updateMany({
+              where: { id: item.variantId, quantity: { gte: quantity } },
+              data: { quantity: { decrement: quantity } },
+            })
+          : await tx.product.updateMany({
+              where: { id: item.productId, quantity: { gte: quantity } },
+              data: { quantity: { decrement: quantity } },
+            });
+
+        if (updated.count !== 1) {
+          const inventoryError = new Error(`"${product.name}" is out of stock`);
+          (inventoryError as any).statusCode = 400;
+          throw inventoryError;
         }
       }
 
@@ -339,7 +363,7 @@ router.post('/store/:businessId/orders', async (req: TypedRequest, res: Response
 
     res.status(201).json({ success: true, data: { ...order, razorpayOrder } });
   } catch (error: any) {
-    res.status(500).json({ success: false, error: error.message });
+    res.status(error.statusCode || 500).json({ success: false, error: error.message });
   }
 });
 

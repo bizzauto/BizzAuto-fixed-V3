@@ -1760,13 +1760,13 @@ function WorkflowBuilderInner({ workflowId }: { workflowId?: string }) {
 // ============================================================
 
 export default function WorkflowBuilder({ workflowId }: { workflowId?: string }) {
-  if (!workflowId || workflowId === 'new') {
+  if (!workflowId) {
     return <WorkflowListView />;
   }
 
   return (
     <ReactFlowProvider>
-      <WorkflowBuilderInner workflowId={workflowId} />
+      <WorkflowBuilderInner workflowId={workflowId === 'new' ? undefined : workflowId} />
     </ReactFlowProvider>
   );
 }

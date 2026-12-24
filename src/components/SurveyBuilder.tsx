@@ -6,6 +6,7 @@ import {
   Sliders, Calendar, Upload, Type, Minus, MessageSquare, ToggleLeft,
   Download, ArrowLeft, Save, ChevronUp, AlertCircle, ToggleRight
 } from 'lucide-react';
+import { authFetch } from '../lib/api';
 
 type QuestionType = 'text' | 'email' | 'phone' | 'number' | 'textarea'
   | 'select' | 'multi-select' | 'radio' | 'checkbox'
@@ -194,7 +195,7 @@ export default function SurveyBuilder() {
   const loadSurveys = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/surveys');
+      const res = await authFetch('/api/surveys');
       const data = await res.json();
       if (data.success) {
         setSurveys(data.data.surveys.map((s: any) => ({
@@ -225,7 +226,7 @@ export default function SurveyBuilder() {
 
   const loadResponses = async (surveyId: string) => {
     try {
-      const res = await fetch(`/api/surveys/${surveyId}/results`);
+      const res = await authFetch(`/api/surveys/${surveyId}/results`);
       const data = await res.json();
       if (data.success) {
         setResponses((data.data.submissions || []).map((s: any) => ({
@@ -318,7 +319,7 @@ export default function SurveyBuilder() {
     if (!activeSurvey) return;
     try {
       setSaving(true);
-      const res = await fetch(`/api/surveys/${activeSurvey.id}`, {
+      const res = await authFetch(`/api/surveys/${activeSurvey.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -340,7 +341,7 @@ export default function SurveyBuilder() {
   const handleCreateSurvey = async (name: string, type: SurveyType) => {
     try {
       setSaving(true);
-      const res = await fetch('/api/surveys', {
+      const res = await authFetch('/api/surveys', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, questions: [createDefaultQuestion('text')], description: '' }),
@@ -359,7 +360,7 @@ export default function SurveyBuilder() {
   const handleDeleteSurvey = async (id: string) => {
     if (!confirm('Delete this survey?')) return;
     try {
-      const res = await fetch(`/api/surveys/${id}`, { method: 'DELETE' });
+      const res = await authFetch(`/api/surveys/${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (data.success) {
         setSurveys(prev => prev.filter(s => s.id !== id));

@@ -46,7 +46,8 @@ const statusColors: Record<string, string> = {
 };
 
 const OrderTrackingPage: React.FC = () => {
-  const { orderNumber } = useParams<{ orderNumber: string }>();
+  const { orderNumber, businessId } = useParams<{ orderNumber: string; businessId?: string }>();
+  const isPublicMode = Boolean(businessId);
   const navigate = useNavigate();
   const { error: showError } = useToast();
   const [order, setOrder] = useState<Order | null>(null);
@@ -60,7 +61,7 @@ const OrderTrackingPage: React.FC = () => {
     }
     try {
       setLoading(true);
-      const res = await apiClient.get(`/ecommerce/track/${num}`);
+      const res = await apiClient.get(isPublicMode ? `/store/${businessId}/track/${num}` : `/ecommerce/track/${num}`);
       setOrder(res.data?.data);
     } catch {
       setOrder(null);
@@ -68,7 +69,7 @@ const OrderTrackingPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [showError]);
+  }, [businessId, isPublicMode, showError]);
 
   useEffect(() => {
     if (orderNumber) {
@@ -80,7 +81,9 @@ const OrderTrackingPage: React.FC = () => {
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchInput.trim()) {
-      navigate(`/order-tracking/${searchInput.trim()}`);
+      navigate(isPublicMode
+        ? `/store/${businessId}/order-tracking/${searchInput.trim()}`
+        : `/order-tracking/${searchInput.trim()}`);
     }
   };
 
@@ -97,7 +100,7 @@ const OrderTrackingPage: React.FC = () => {
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
       <header className="bg-white dark:bg-gray-800 shadow-sm">
         <div className="max-w-4xl mx-auto px-4 py-4 flex items-center gap-4">
-          <button onClick={() => navigate('/store')} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">
+          <button onClick={() => navigate(isPublicMode ? `/store/${businessId}` : '/store')} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">
             <ArrowLeft size={20} className="text-gray-600 dark:text-gray-300" />
           </button>
           <h1 className="text-xl font-bold text-gray-900 dark:text-white">Track Order</h1>

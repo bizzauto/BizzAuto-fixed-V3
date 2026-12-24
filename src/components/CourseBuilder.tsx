@@ -1,6 +1,7 @@
 ﻿import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Plus, BookOpen, Users, Clock, BarChart3, Loader2, Search, Edit2, Trash2, Copy, Eye } from 'lucide-react';
+import apiClient from '../lib/api';
 
 interface Course {
   id: string;
@@ -58,8 +59,8 @@ export default function CourseBuilder() {
       if (search) params.set('search', search);
       if (filterPublished) params.set('isPublished', filterPublished);
 
-      const res = await fetch(`/api/courses?${params.toString()}`, { credentials: 'include' });
-      const data = await res.json();
+      const res = await apiClient.get(`/courses?${params.toString()}`);
+      const data = res.data;
       if (data.success) {
         setCourses(data.data.courses);
         setPagination(data.data.pagination);
@@ -79,11 +80,8 @@ export default function CourseBuilder() {
     if (!newCourse.name.trim()) { setError('Course name is required'); return; }
     try {
       setCreating(true);
-      const res = await fetch('/api/courses', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-        body: JSON.stringify(newCourse),
-      });
-      const data = await res.json();
+      const res = await apiClient.post('/courses', newCourse);
+      const data = res.data;
       if (data.success) {
         setIsCreateOpen(false);
         setNewCourse({ name: '', description: '', thumbnail: '', price: 0, currency: 'INR', accessType: 'free', dripContent: false, dripInterval: 1, isActive: true, isPublished: false });
@@ -99,15 +97,12 @@ export default function CourseBuilder() {
     if (!editCourse) return;
     try {
       setUpdating(true);
-      const res = await fetch(`/api/courses/${editCourse.id}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-        body: JSON.stringify({
-          name: editCourse.name, description: editCourse.description, thumbnail: editCourse.thumbnail,
-          price: editCourse.price, currency: editCourse.currency, accessType: editCourse.accessType,
-          isActive: editCourse.isActive, isPublished: editCourse.isPublished,
-        }),
+      const res = await apiClient.put(`/courses/${editCourse.id}`, {
+        name: editCourse.name, description: editCourse.description, thumbnail: editCourse.thumbnail,
+        price: editCourse.price, currency: editCourse.currency, accessType: editCourse.accessType,
+        isActive: editCourse.isActive, isPublished: editCourse.isPublished,
       });
-      const data = await res.json();
+      const data = res.data;
       if (data.success) {
         setIsEditOpen(false); setEditCourse(null); fetchCourses();
       } else { setError(data.error || 'Failed to update course'); }
@@ -119,8 +114,8 @@ export default function CourseBuilder() {
     if (!confirm('Are you sure you want to delete this course? This action cannot be undone.')) return;
     try {
       setDeletingId(id);
-      const res = await fetch(`/api/courses/${id}`, { method: 'DELETE', credentials: 'include' });
-      const data = await res.json();
+      const res = await apiClient.delete(`/courses/${id}`);
+      const data = res.data;
       if (data.success) { fetchCourses(); } else { setError(data.error || 'Failed to delete course'); }
     } catch { setError('Network error deleting course'); }
     finally { setDeletingId(null); }
@@ -129,11 +124,10 @@ export default function CourseBuilder() {
   const handleDuplicateCourse = async (course: Course) => {
     try {
       setDuplicatingId(course.id);
-      const res = await fetch('/api/courses', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-        body: JSON.stringify({ name: `${course.name} (Copy)`, description: course.description, accessType: course.accessType, isPublished: false }),
+      const res = await apiClient.post('/courses', {
+        name: `${course.name} (Copy)`, description: course.description, accessType: course.accessType, isPublished: false,
       });
-      const data = await res.json();
+      const data = res.data;
       if (data.success) { fetchCourses(); } else { setError(data.error || 'Failed to duplicate course'); }
     } catch { setError('Network error duplicating course'); }
     finally { setDuplicatingId(null); }
@@ -141,11 +135,8 @@ export default function CourseBuilder() {
 
   const handleTogglePublish = async (course: Course) => {
     try {
-      const res = await fetch(`/api/courses/${course.id}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-        body: JSON.stringify({ isPublished: !course.isPublished }),
-      });
-      const data = await res.json();
+      const res = await apiClient.put(`/courses/${course.id}`, { isPublished: !course.isPublished });
+      const data = res.data;
       if (data.success) { fetchCourses(); } else { setError(data.error || 'Failed to update publish status'); }
     } catch { setError('Network error updating publish status'); }
   };

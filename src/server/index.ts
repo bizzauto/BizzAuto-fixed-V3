@@ -39,6 +39,7 @@ import aiRoutes from './routes/ai.js';
 import analyticsRoutes from './routes/analytics.js';
 import admissionRoutes from './routes/admission.js';
 import appointmentsRoutes from './routes/appointments.js';
+import publicBookingRoutes from './routes/public-booking.js';
 import automationRoutes from './routes/automation.js';
 import businessRoutes from './routes/business.js';
 import caCopilotRoutes from './routes/ca-copilot.js';
@@ -160,12 +161,17 @@ const NODE_ENV = process.env.NODE_ENV || 'development';
 // Initialize Prisma with optimized connection pool
 // connection_limit defaults to num_cpus * 2 + 1; pool_timeout controls wait time
 
-// Winston Logger
+// Winston Logger with correlation ID support
 const logger = winston.createLogger({
   level: 'info',
   format: winston.format.combine(
     winston.format.timestamp(),
-    winston.format.json()
+    winston.format.json(),
+    winston.format.printf(({ timestamp, level, message, ...metadata }) => {
+      // Add correlation ID if available in metadata
+      const correlationId = metadata.correlationId || 'N/A';
+      return `${timestamp} ${level}: ${message} [correlationId: ${correlationId}]`;
+    })
   ),
   transports: [
     new winston.transports.File({ filename: 'error.log', level: 'error' }),
@@ -300,7 +306,8 @@ app.use((req, res, next) => {
 // (Global CSRF was broken — it ran before authenticate, so req.user was always undefined)
 
 // Public store routes (no auth required)
-app.use('/api/store', storePublicRoutes);
+app.use('/api', storePublicRoutes);
+app.use('/api/public-booking', publicBookingRoutes);
 app.use('/api/auth', authRateLimiter);
 app.use('/api/auth/login', loginRateLimiter);
 app.use('/api/auth', authRoutes);

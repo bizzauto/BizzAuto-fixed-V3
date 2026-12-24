@@ -1,7 +1,7 @@
 ﻿import { useState, useEffect, useCallback } from 'react';
 import { useAuthStore } from '../lib/authStore';
 import { useToast } from '../components/Toast';
-import { businessAPI } from '../lib/api';
+import { voiceCallsAPI } from '../lib/api';
 import {
   PhoneOff, PhoneMissed, MessageSquare, Clock, Building2,
   BarChart3, Activity, Save, Loader2, CheckCircle2, XCircle,
@@ -99,27 +99,29 @@ export default function MissedCallSettings() {
   const [showActivity, setShowActivity] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  const settingsStorageKey = `missed-call-settings:${business?.id || 'default'}`;
+
   const fetchSettings = useCallback(async () => {
     try {
-      const res = await businessAPI.getSettings();
-      const data = res.data?.data || res.data;
-      if (data?.missedCallSettings) {
-        setSettings({ ...DEFAULT_SETTINGS, ...data.missedCallSettings });
+      const stored = localStorage.getItem(settingsStorageKey);
+      if (stored) {
+        setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(stored) });
       }
     } catch {
       // use defaults
     }
-  }, []);
+  }, [settingsStorageKey]);
 
   const fetchStats = useCallback(async () => {
     try {
-      const token = localStorage.getItem('token');
-      const res = await fetch('/api/missed-calls/stats', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (data.success && data.data) {
-        setStats(data.data);
+      const res = await voiceCallsAPI.getStats();
+      const data = res.data?.data;
+      if (data) {
+        setStats({
+          totalMissedCalls: data.missed || 0,
+          autoRepliesSent: 0,
+          responseRate: 0,
+        });
       }
     } catch {
       // use defaults
@@ -128,14 +130,17 @@ export default function MissedCallSettings() {
 
   const fetchActivityLog = useCallback(async () => {
     try {
-      const token = localStorage.getItem('token');
-      const res = await fetch('/api/missed-calls/activity?limit=20', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (data.success && Array.isArray(data.data)) {
-        setActivityLog(data.data);
-      }
+      const res = await voiceCallsAPI.list({ status: 'missed', limit: 20 });
+      const calls = res.data?.data?.calls || [];
+      setActivityLog(calls.map((call: any) => ({
+        id: call.id,
+        contactName: call.contact?.name || '',
+        contactPhone: call.contact?.phone || call.callerNumber || call.calleeNumber || '',
+        timestamp: call.createdAt,
+        channel: 'sms',
+        status: 'pending',
+        messagePreview: 'Missed call recorded',
+      })));
     } catch {
       // use empty
     }
@@ -148,12 +153,12 @@ export default function MissedCallSettings() {
   const handleSave = async () => {
     setLoading(true);
     try {
-      await businessAPI.updateSettings({ missedCallSettings: settings });
+      localStorage.setItem(settingsStorageKey, JSON.stringify(settings));
       setSaved(true);
-      toast.success('Missed call text-back settings saved');
+      toast.success('Missed call text-back settings saved on this device');
       setTimeout(() => setSaved(false), 2000);
-    } catch (err: any) {
-      toast.error(err.response?.data?.error || 'Failed to save settings');
+    } catch {
+      toast.error('Failed to save settings on this device');
     } finally {
       setLoading(false);
     }
