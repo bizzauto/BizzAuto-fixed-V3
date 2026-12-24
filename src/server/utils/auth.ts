@@ -126,6 +126,7 @@ export const generateRefreshToken = (payload: object): string => {
   const secret = process.env.JWT_REFRESH_SECRET || getJwtSecret();
   return jwt.sign({ ...payload, type: 'refresh' }, secret, {
     expiresIn: (process.env.JWT_REFRESH_EXPIRES_IN || '30d') as jwt.SignOptions['expiresIn'],
+    jwtid: randomBytes(16).toString('hex'),
   });
 };
 

@@ -544,6 +544,9 @@ app.use('/uploads', (req, res, next) => {
 
   next();
 }, express.static(path.join(__dirname, '..', '..', 'uploads')));
+app.use('/uploads', (_req, res) => {
+  res.status(404).json({ success: false, error: 'File not found' });
+});
 
 // Serve frontend in production
 if (NODE_ENV === 'production') {

@@ -1381,11 +1381,11 @@ router.post('/refresh', async (req: Request, res: Response) => {
       });
     }
 
-    // Check if this refresh token has been revoked (token reuse detection)
+    // Check if this specific refresh token was already used or all user sessions were revoked
     try {
-      const { isRefreshTokenRevoked } = await import('../services/token-blacklist.service.js');
-      const revoked = await isRefreshTokenRevoked(user.id).catch(() => false);
-      if (revoked) {
+      const { isTokenBlacklisted, isUserTokenRevoked } = await import('../services/token-blacklist.service.js');
+      if ((decoded.jti && isTokenBlacklisted(decoded.jti)) ||
+          (decoded.iat && isUserTokenRevoked(user.id, decoded.iat))) {
         return res.status(401).json({
           success: false,
           error: 'Refresh token reuse detected. Please log in again.',
@@ -1393,11 +1393,11 @@ router.post('/refresh', async (req: Request, res: Response) => {
       }
     } catch { /* Redis unavailable — skip check */ }
 
-    // Blacklist the old refresh token to prevent reuse (refresh token rotation)
+    // Blacklist the consumed refresh token so it cannot be replayed (rotation)
     try {
-      const { blacklistRefreshToken } = await import('../services/token-blacklist.service.js');
+      const { blacklistToken } = await import('../services/token-blacklist.service.js');
       const expiresIn = (parseInt(process.env.JWT_REFRESH_EXPIRES_IN || '2592000', 10)) * 1000;
-      await blacklistRefreshToken(user.id, expiresIn).catch(() => {});
+      if (decoded.jti) blacklistToken(decoded.jti, expiresIn);
     } catch { /* Redis unavailable — skip blacklist */ }
 
     // Issue new token pair (rotation)
