@@ -18,11 +18,15 @@ const apiClient = axios.create({
   },
 });
 
-// Request interceptor - Add auth token
+// Request interceptor - Add auth token and CSRF token
 apiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  const csrfToken = localStorage.getItem('csrfToken');
+  if (csrfToken && config.method && !['get', 'head', 'options'].includes(config.method.toLowerCase())) {
+    config.headers['X-CSRF-Token'] = csrfToken;
   }
   return config;
 });
@@ -41,6 +45,11 @@ const processQueue = (error: any, token: string | null = null) => {
 
 apiClient.interceptors.response.use(
   (response) => {
+    // Persist CSRF token issued by the server for protected mutating requests
+    const csrfToken = response.headers['x-csrf-token'];
+    if (csrfToken) {
+      localStorage.setItem('csrfToken', csrfToken);
+    }
     // Check if server signals token needs refresh
     if (response.headers['x-token-needs-refresh'] === 'true') {
       const refreshToken = localStorage.getItem('refreshToken');

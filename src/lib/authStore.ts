@@ -160,6 +160,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       const isAuthError = status === 401 || status === 403;
       if (isAuthError) {
         localStorage.removeItem('token');
+        localStorage.removeItem('csrfToken');
         set({ token: null, user: null, business: null, isAuthenticated: false });
       } else {
         // Server/network error — token is still valid, don't log out.
@@ -256,6 +257,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   logout: () => {
     localStorage.removeItem('token');
     localStorage.removeItem('refreshToken');
+    localStorage.removeItem('csrfToken');
     localStorage.removeItem('onboardingCompleted');
     localStorage.removeItem('admissionCompleted');
     localStorage.removeItem('demoMode');
