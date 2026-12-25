@@ -184,6 +184,7 @@ model Business {
   scheduledMessages      ScheduledMessage[]
   shippingRules          ShippingRule[]
   sizeGuides             SizeGuide[]
+  ssoConfigs             SSOConfig[]
   stockAlerts            StockAlert[]
   storeTheme             StoreTheme?
   storeTranslations      StoreTranslation[]
@@ -2666,6 +2667,22 @@ model OutreachLog {
   @@index([contactId])
   @@index([businessId])
   @@index([status])
+}
+
+model SSOConfig {
+  id           String   @id @default(cuid())
+  businessId   String
+  provider     String
+  clientId     String
+  clientSecret String
+  domain       String?
+  enabled      Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  business     Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, provider])
+  @@index([businessId])
 }
 
 model LeadFinderSearch {
