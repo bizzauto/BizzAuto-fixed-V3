@@ -42,9 +42,10 @@ jobs:
     steps:
       - name: Trigger Coolify deployment
         run: |
-          curl -s -X POST "${{ secrets.COOLIFY_DEPLOY_WEBHOOK }}" \
+          curl -s -f -X POST "${{ secrets.COOLIFY_DEPLOY_WEBHOOK }}" \
+            -H "Authorization: Bearer ${{ secrets.COOLIFY_API_TOKEN }}" \
             -H "Content-Type: application/json" \
-            -d '{"force": true}' \
+            -d '{"force": false}' \
             --max-time 60
 
       - name: Wait for deployment & check health
@@ -52,7 +53,7 @@ jobs:
           echo "⏳ Waiting 30s for deployment to start..."
           sleep 30
           echo "✅ Deployment triggered via Coolify webhook"
-          echo "📊 Monitor at: http://87.76.169.6:8000"
+          echo "📊 Monitor at: http://87.76.169.116:8000"
 
   rollback:
     name: Rollback (on failure)
