@@ -7,6 +7,35 @@ import { createAppointmentSchema, updateAppointmentSchema } from '../validations
 const router = Router();
 
 /**
+ * GET /api/appointments/services
+ * Service catalog for the appointment scheduler.
+ */
+router.get('/services', authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const defaults = [
+      { id: 's1', name: 'General Consultation', description: 'Standard business consultation', duration: 30, price: 0, color: '#3B82F6', active: true },
+      { id: 's2', name: 'Product Demo', description: 'Live product demonstration', duration: 45, price: 0, color: '#10B981', active: true },
+      { id: 's3', name: 'Follow-up Meeting', description: 'Review progress and next steps', duration: 30, price: 0, color: '#F59E0B', active: true },
+    ];
+    const rows = await prisma.appointment.findMany({
+      where: { businessId: req.user.businessId, service: { not: null } },
+      select: { service: true },
+      distinct: ['service'],
+      take: 50,
+    });
+    const known = new Set(defaults.map((s) => s.name));
+    const custom = rows
+      .map((r) => r.service?.trim())
+      .filter((name): name is string => Boolean(name) && !known.has(name))
+      .map((name, i) => ({ id: `custom-${i + 1}`, name, description: '', duration: 30, price: 0, color: '#6366F1', active: true }));
+    res.json({ success: true, data: { services: [...defaults, ...custom] } });
+  } catch (error) {
+    console.error('Error fetching appointment services:', error);
+    res.status(500).json({ success: false, error: 'Failed to fetch services' });
+  }
+});
+
+/**
  * GET /api/appointments
  * List appointments with filtering.
  * Query params: ?status=scheduled&date=2026-04-14&limit=50&offset=0
