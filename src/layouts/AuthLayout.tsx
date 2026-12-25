@@ -28,7 +28,7 @@ interface MenuItem {
 
 const menuItems: MenuItem[] = [
   { id: '/dashboard', label: 'Dashboard', icon: <Home size={20} /> },
-  { id: '/whatsapp', label: 'WhatsApp', icon: <MessageSquare size={20} />, badge: 6 },
+  { id: '/whatsapp', label: 'WhatsApp', icon: <MessageSquare size={20} /> },
   { id: '/crm', label: 'CRM', icon: <Users size={20} /> },
   { id: '/leads', label: 'Leads', icon: <UserPlus size={20} /> },
   { id: '/appointments', label: 'Appointments', icon: <Clock size={20} /> },

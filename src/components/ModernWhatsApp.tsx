@@ -19,22 +19,10 @@ const ModernWhatsApp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<Tab>('broadcast');
   const [message, setMessage] = useState('');
 
-  // Demo state for chat/inbox
-  const [conversations, setConversations] = useState([
-    { id: '1', name: 'Priya Sharma', lastMsg: 'Hi, is this available?', time: '2m', unread: 2, online: true, intent: 'hot', avatar: 'PS' },
-    { id: '2', name: 'Amit Kumar', lastMsg: 'Thanks! I will check and revert.', time: '15m', unread: 0, online: false, intent: 'warm', avatar: 'AK' },
-    { id: '3', name: 'Sneha Patel', lastMsg: 'Can you share the pricing?', time: '1h', unread: 1, online: true, intent: 'hot', avatar: 'SP' },
-    { id: '4', name: 'Ravi Verma', lastMsg: 'Got it. Will pay tomorrow.', time: '3h', unread: 0, online: false, intent: 'warm', avatar: 'RV' },
-    { id: '5', name: 'Anjali Singh', lastMsg: 'Need more details please', time: '5h', unread: 0, online: false, intent: 'cold', avatar: 'AS' },
-  ]);
-  const [activeChat, setActiveChat] = useState(conversations[0]);
-  const [chatHistory, setChatHistory] = useState<{ from: 'me' | 'them'; text: string; time: string }[]>([
-    { from: 'them', text: 'Hi! I saw your ad for the course. Can you share details?', time: '10:23 AM' },
-    { from: 'me', text: 'Hello Priya! 👋 Sure! Our Pro Plan includes 1-on-1 coaching + AI tools + 200+ templates.', time: '10:24 AM' },
-    { from: 'them', text: 'That sounds great. What is the price?', time: '10:25 AM' },
-    { from: 'me', text: 'It is ₹4,999/month with 7-day free trial. Want me to set it up?', time: '10:26 AM' },
-    { from: 'them', text: 'Hi, is this available?', time: '10:30 AM' },
-  ]);
+  // No demo data - use real API data when available
+  const [conversations, setConversations] = useState([]);
+  const [activeChat, setActiveChat] = useState<any>(null);
+  const [chatHistory, setChatHistory] = useState<{ from: 'me' | 'them'; text: string; time: string }[]>([]);
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'broadcast', label: 'AI Broadcast', icon: <Megaphone size={16} /> },
@@ -78,15 +66,15 @@ const ModernWhatsApp: React.FC = () => {
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <div className="ai-glass rounded-xl p-2.5 sm:p-3 text-center ai-lift">
               <p className="text-[9px] sm:text-[10px] text-slate-300 font-medium">Sent</p>
-              <p className="text-base sm:text-xl font-black text-white"><AnimatedCounter value={1829} /></p>
+              <p className="text-base sm:text-xl font-black text-white">—</p>
             </div>
             <div className="ai-glass rounded-xl p-2.5 sm:p-3 text-center ai-lift">
               <p className="text-[9px] sm:text-[10px] text-slate-300 font-medium">Delivered</p>
-              <p className="text-base sm:text-xl font-black text-white"><AnimatedCounter value={1742} /></p>
+              <p className="text-base sm:text-xl font-black text-white">—</p>
             </div>
             <div className="ai-glass rounded-xl p-2.5 sm:p-3 text-center ai-lift">
               <p className="text-[9px] sm:text-[10px] text-slate-300 font-medium">Replied</p>
-              <p className="text-base sm:text-xl font-black text-white"><AnimatedCounter value={523} /></p>
+              <p className="text-base sm:text-xl font-black text-white">—</p>
             </div>
           </div>
         </div>
@@ -215,10 +203,10 @@ const BroadcastView: React.FC = () => {
           <h3 className="text-sm font-bold text-white mb-2.5">Smart Audience</h3>
           <div className="space-y-2">
             {[
-              { label: 'Hot Leads (viewed pricing)', count: 42, gradient: 'from-orange-500 to-red-500', icon: <Flame size={14} /> },
-              { label: 'Trial Users (active)', count: 128, gradient: 'from-emerald-500 to-teal-500', icon: <Star size={14} /> },
-              { label: 'Repeat Customers', count: 86, gradient: 'from-indigo-500 to-purple-500', icon: <Crown size={14} /> },
-              { label: 'All (247 total)', count: 247, gradient: 'from-cyan-500 to-blue-500', icon: <Users size={14} /> },
+              { label: 'Hot Leads', gradient: 'from-orange-500 to-red-500', icon: <Flame size={14} /> },
+              { label: 'Active Users', gradient: 'from-emerald-500 to-teal-500', icon: <Star size={14} /> },
+              { label: 'Repeat Customers', gradient: 'from-indigo-500 to-purple-500', icon: <Crown size={14} /> },
+              { label: 'All Contacts', gradient: 'from-cyan-500 to-blue-500', icon: <Users size={14} /> },
             ].map((a, i) => (
               <button key={i} className="w-full flex items-center justify-between p-2.5 ai-glass rounded-xl ai-lift">
                 <div className="flex items-center gap-2">
@@ -227,7 +215,7 @@ const BroadcastView: React.FC = () => {
                   </div>
                   <span className="text-xs sm:text-sm text-slate-200 font-medium text-left">{a.label}</span>
                 </div>
-                <span className="text-xs font-bold text-white">{a.count}</span>
+                <span className="text-xs font-bold text-white">—</span>
               </button>
             ))}
           </div>
@@ -377,12 +365,12 @@ const InboxView: React.FC<InboxViewProps> = ({ conversations, activeChat, setAct
 // TEMPLATES TAB
 const TemplatesView: React.FC = () => {
   const templates = [
-    { name: 'Welcome Message', category: 'Onboarding', icon: <Sparkles size={16} />, gradient: 'from-indigo-500 to-purple-500', uses: 142, conversion: 38 },
-    { name: 'Cart Recovery', category: 'Sales', icon: <Target size={16} />, gradient: 'from-pink-500 to-rose-500', uses: 89, conversion: 27 },
-    { name: 'Appointment Reminder', category: 'Service', icon: <Calendar size={16} />, gradient: 'from-amber-500 to-orange-500', uses: 234, conversion: 91 },
-    { name: 'Win-back', category: 'Retention', icon: <RefreshCw size={16} />, gradient: 'from-cyan-500 to-blue-500', uses: 67, conversion: 18 },
-    { name: 'Birthday Wish', category: 'Engagement', icon: <Star size={16} />, gradient: 'from-fuchsia-500 to-pink-500', uses: 56, conversion: 78 },
-    { name: 'Feedback Request', category: 'Reviews', icon: <MessageSquare size={16} />, gradient: 'from-emerald-500 to-teal-500', uses: 123, conversion: 42 },
+    { name: 'Welcome Message', category: 'Onboarding', icon: <Sparkles size={16} />, gradient: 'from-indigo-500 to-purple-500' },
+    { name: 'Cart Recovery', category: 'Sales', icon: <Target size={16} />, gradient: 'from-pink-500 to-rose-500' },
+    { name: 'Appointment Reminder', category: 'Service', icon: <Calendar size={16} />, gradient: 'from-amber-500 to-orange-500' },
+    { name: 'Win-back', category: 'Retention', icon: <RefreshCw size={16} />, gradient: 'from-cyan-500 to-blue-500' },
+    { name: 'Birthday Wish', category: 'Engagement', icon: <Star size={16} />, gradient: 'from-fuchsia-500 to-pink-500' },
+    { name: 'Feedback Request', category: 'Reviews', icon: <MessageSquare size={16} />, gradient: 'from-emerald-500 to-teal-500' },
   ];
 
   return (
@@ -404,16 +392,6 @@ const TemplatesView: React.FC = () => {
             </div>
             <h3 className="text-sm font-bold text-white">{t.name}</h3>
             <p className="text-[10px] text-slate-400 mt-0.5">{t.category}</p>
-            <div className="flex items-center justify-between mt-3 pt-3 border-t border-white/5">
-              <div>
-                <p className="text-[9px] text-slate-500">Used</p>
-                <p className="text-xs font-bold text-white">{t.uses}x</p>
-              </div>
-              <div>
-                <p className="text-[9px] text-slate-500">Conversion</p>
-                <p className="text-xs font-bold text-emerald-300">{t.conversion}%</p>
-              </div>
-            </div>
           </div>
         ))}
       </div>
@@ -423,11 +401,17 @@ const TemplatesView: React.FC = () => {
 
 // CAMPAIGNS TAB
 const CampaignsView: React.FC = () => {
-  const campaigns = [
-    { name: 'Diwali Mega Sale', status: 'Active', sent: 1842, replies: 612, rate: 33, gradient: 'from-orange-500 to-pink-500' },
-    { name: 'New Year Welcome', status: 'Scheduled', sent: 0, replies: 0, rate: 0, gradient: 'from-indigo-500 to-purple-500' },
-    { name: 'Course Launch 2026', status: 'Completed', sent: 4200, replies: 1580, rate: 37, gradient: 'from-emerald-500 to-teal-500' },
-  ];
+  const campaigns: any[] = [];
+
+  if (campaigns.length === 0) {
+    return (
+      <div className="ai-glass rounded-2xl p-8 text-center text-slate-500">
+        <Megaphone size={32} className="mx-auto mb-3 opacity-50" />
+        <h3 className="text-base font-medium text-slate-400">No Campaigns</h3>
+        <p className="text-sm text-slate-400 mt-1">Create your first broadcast campaign to see performance here.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3">
@@ -474,10 +458,10 @@ const AnalyticsView: React.FC = () => {
     <div className="space-y-3 sm:space-y-4">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { label: 'Total Sent', value: 1829, icon: <Send size={18} />, gradient: 'from-indigo-500 to-purple-500' },
-          { label: 'Delivery Rate', value: 95, suffix: '%', icon: <CheckCircle2 size={18} />, gradient: 'from-emerald-500 to-teal-500' },
-          { label: 'Reply Rate', value: 29, suffix: '%', icon: <MessageSquare size={18} />, gradient: 'from-pink-500 to-rose-500' },
-          { label: 'Cost Saved', value: 3247, prefix: '₹', icon: <DollarSign size={18} />, gradient: 'from-amber-500 to-orange-500' },
+          { label: 'Total Sent', value: 0, icon: <Send size={18} />, gradient: 'from-indigo-500 to-purple-500' },
+          { label: 'Delivery Rate', value: 0, suffix: '%', icon: <CheckCircle2 size={18} />, gradient: 'from-emerald-500 to-teal-500' },
+          { label: 'Reply Rate', value: 0, suffix: '%', icon: <MessageSquare size={18} />, gradient: 'from-pink-500 to-rose-500' },
+          { label: 'Cost Saved', value: 0, prefix: '₹', icon: <DollarSign size={18} />, gradient: 'from-amber-500 to-orange-500' },
         ].map((s, i) => (
           <div key={i} className="ai-glass rounded-2xl p-3.5 sm:p-4 ai-lift">
             <div className={`w-9 h-9 rounded-lg bg-gradient-to-br ${s.gradient} flex items-center justify-center text-white mb-2`}>
@@ -496,7 +480,7 @@ const AnalyticsView: React.FC = () => {
           <TrendingUp size={16} className="text-emerald-400" /> 7-Day Performance
         </h3>
         <div className="grid grid-cols-7 gap-2 h-32 items-end">
-          {[65, 80, 55, 90, 75, 95, 88].map((h, i) => (
+          {[0, 0, 0, 0, 0, 0, 0].map((h, i) => (
             <div key={i} className="flex flex-col items-center gap-1">
               <div className="w-full ai-aurora rounded-t-lg transition-all" style={{ height: `${h}%`, minHeight: '8px' }} />
               <span className="text-[9px] text-slate-400">{['M', 'T', 'W', 'T', 'F', 'S', 'S'][i]}</span>

@@ -20,16 +20,7 @@ const ModernCRM: React.FC = () => {
   const [filterIntent, setFilterIntent] = useState<'all' | 'hot' | 'warm' | 'cold'>('all');
   const [showLeadModal, setShowLeadModal] = useState(false);
 
-  const leads = [
-    { id: '1', name: 'Priya Sharma', company: 'TechCorp', value: 85000, score: 92, intent: 'hot', stage: 'qualified', lastContact: '2h', email: 'priya@techcorp.com', phone: '+91 98765 43210', avatar: 'PS', gradient: 'from-pink-500 to-rose-500' },
-    { id: '2', name: 'Amit Kumar', company: 'StartupX', value: 45000, score: 78, intent: 'hot', stage: 'proposal', lastContact: '1d', email: 'amit@startupx.io', phone: '+91 98765 43211', avatar: 'AK', gradient: 'from-amber-500 to-orange-500' },
-    { id: '3', name: 'Sneha Patel', company: 'DesignCo', value: 120000, score: 85, intent: 'hot', stage: 'negotiation', lastContact: '4h', email: 'sneha@designco.in', phone: '+91 98765 43212', avatar: 'SP', gradient: 'from-violet-500 to-fuchsia-500' },
-    { id: '4', name: 'Ravi Verma', company: 'CloudNine', value: 32000, score: 64, intent: 'warm', stage: 'contacted', lastContact: '2d', email: 'ravi@cloudnine.com', phone: '+91 98765 43213', avatar: 'RV', gradient: 'from-cyan-500 to-blue-500' },
-    { id: '5', name: 'Anjali Singh', company: 'MarketPro', value: 68000, score: 71, intent: 'warm', stage: 'qualified', lastContact: '1d', email: 'anjali@marketpro.com', phone: '+91 98765 43214', avatar: 'AS', gradient: 'from-emerald-500 to-teal-500' },
-    { id: '6', name: 'Vikram Mehta', company: 'InnovateLabs', value: 95000, score: 88, intent: 'hot', stage: 'proposal', lastContact: '6h', email: 'vikram@innovate.io', phone: '+91 98765 43215', avatar: 'VM', gradient: 'from-indigo-500 to-purple-500' },
-    { id: '7', name: 'Neha Gupta', company: 'StyleHub', value: 22000, score: 42, intent: 'cold', stage: 'new', lastContact: '7d', email: 'neha@stylehub.com', phone: '+91 98765 43216', avatar: 'NG', gradient: 'from-slate-500 to-slate-600' },
-    { id: '8', name: 'Karthik Iyer', company: 'FinTech Co', value: 145000, score: 95, intent: 'hot', stage: 'negotiation', lastContact: '3h', email: 'karthik@fintech.com', phone: '+91 98765 43217', avatar: 'KI', gradient: 'from-fuchsia-500 to-pink-500' },
-  ];
+const leads: any[] = [];
 
   const filtered = leads.filter(l => {
     const matchesSearch = !searchQuery || l.name.toLowerCase().includes(searchQuery.toLowerCase()) || l.company.toLowerCase().includes(searchQuery.toLowerCase());
@@ -50,8 +41,8 @@ const ModernCRM: React.FC = () => {
     hot: leads.filter(l => l.intent === 'hot').length,
     warm: leads.filter(l => l.intent === 'warm').length,
     cold: leads.filter(l => l.intent === 'cold').length,
-    pipelineValue: leads.reduce((sum, l) => sum + l.value, 0),
-    avgScore: Math.round(leads.reduce((s, l) => s + l.score, 0) / leads.length),
+    pipelineValue: leads.length > 0 ? leads.reduce((sum, l) => sum + l.value, 0) : 0,
+    avgScore: leads.length > 0 ? Math.round(leads.reduce((s, l) => s + l.score, 0) / leads.length) : 0,
   };
 
   return (
@@ -324,17 +315,10 @@ const AIScoringView: React.FC<{ leads: any[] }> = ({ leads }) => {
             <Sparkles size={14} className="text-amber-400" /> AI Insights
           </h3>
           <div className="space-y-2">
-            {[
-              { text: 'Karthik Iyer likely to close in 7 days', icon: <Target size={12} />, color: 'text-emerald-300' },
-              { text: 'Sneha Patel needs immediate follow-up', icon: <Clock size={12} />, color: 'text-orange-300' },
-              { text: '3 leads trending up this week', icon: <TrendingUp size={12} />, color: 'text-indigo-300' },
-              { text: 'Best time to call: 10-11 AM', icon: <Brain size={12} />, color: 'text-violet-300' },
-            ].map((insight, i) => (
-              <div key={i} className="flex items-start gap-2 p-2 ai-glass rounded-lg">
-                <span className={insight.color}>{insight.icon}</span>
-                <p className="text-[10px] sm:text-xs text-slate-200 leading-relaxed">{insight.text}</p>
-              </div>
-            ))}
+            <div className="flex items-start gap-2 p-2 ai-glass rounded-lg">
+              <span className="text-slate-400"><Sparkles size={12} /></span>
+              <p className="text-[10px] sm:text-xs text-slate-400 leading-relaxed">Add leads to unlock AI insights about your pipeline.</p>
+            </div>
           </div>
         </div>
 
