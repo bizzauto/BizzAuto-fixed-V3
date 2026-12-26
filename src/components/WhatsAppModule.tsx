@@ -2392,11 +2392,13 @@ const WhatsAppModule: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
     const checkStatus = async () => {
       try {
         const status = await whatsappAPI.getStatus();
-        if (mounted && status?.data?.data?.connected) {
-          const phone = status.data.data.phoneNumber || savedPhone || '';
+        // Only treat as fully connected when a phone number is known;
+        // otherwise show the number prompt so the user can connect smoothly.
+        if (mounted && status?.data?.data?.connected && status.data.data.phoneNumber) {
+          const phone = status.data.data.phoneNumber;
           setConnectionStatus('connected');
           setConnectedPhone(phone);
-          if (phone) localStorage.setItem('wa_connected_phone', phone);
+          localStorage.setItem('wa_connected_phone', phone);
         }
       } catch {
         // Not connected or error
