@@ -480,6 +480,7 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
             minHeight: '0px',
             paddingBottom: 'env(safe-area-inset-bottom, 0px)',
             overscrollBehavior: 'contain',
+            WebkitOverflowScrolling: 'touch',
           }}
         >
           <div className="pb-16 md:pb-0">

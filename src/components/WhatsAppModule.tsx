@@ -291,7 +291,7 @@ const QRConnectView: React.FC<{
   }
 
   return (
-    <div className="flex-1 flex items-start sm:items-center justify-center bg-gradient-to-br from-gray-50 dark:from-gray-800 to-blue-50 dark:to-gray-900 overflow-y-auto">
+    <div className="flex-1 flex items-start sm:items-center justify-center bg-gradient-to-br from-gray-50 dark:from-gray-800 to-blue-50 dark:to-gray-900 md:overflow-y-auto">
       <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl dark:shadow-2xl p-5 sm:p-8 md:p-10 max-w-2xl w-full mx-3 sm:mx-4 my-3">
         {apiError && (
           <div className="mb-5 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl flex items-start gap-3" role="alert">
@@ -777,9 +777,9 @@ const ChatView: React.FC<{
   };
 
   return (
-    <div className="flex flex-1 min-h-0">
+    <div className="flex flex-col md:flex-row flex-1 min-h-0">
       {/* Contact List */}
-      <div className={`w-full sm:w-80 md:w-96 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700 flex flex-col ${selectedContact ? 'hidden lg:flex' : 'flex'}`}>
+      <div className={`w-full md:w-80 lg:w-96 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700 flex flex-col ${selectedContact ? 'hidden lg:flex' : 'flex'}`}>
         {/* Header */}
         <div className="p-4 bg-gradient-to-r from-green-600 to-emerald-600">
           <div className="flex items-center justify-between mb-4">
@@ -872,7 +872,7 @@ const ChatView: React.FC<{
         )}
 
         {/* Contact List */}
-        <div className="flex-1 overflow-y-auto">
+        <div className="md:flex-1 md:overflow-y-auto">
           {filteredContacts.map((contact) => (
             <button
               key={contact.id}
@@ -972,10 +972,10 @@ const ChatView: React.FC<{
               </div>
             </div>
 
-            <div className="flex flex-1 overflow-hidden">
+            <div className="flex flex-col md:flex-row md:flex-1 md:overflow-hidden">
               {/* Messages Area */}
               <div className="flex-1 flex flex-col">
-                <div className="flex-1 overflow-y-auto p-4 space-y-2" style={{
+                <div className="flex-1 md:overflow-y-auto p-4 space-y-2" style={{
                   backgroundImage: 'url("data:image/svg+xml,%3Csvg width=\'60\' height=\'60\' viewBox=\'0 0 60 60\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Cg fill=\'none\' fill-rule=\'evenodd\'%3E%3Cg fill=\'%23d5cec5\' fill-opacity=\'0.15\'%3E%3Cpath d=\'M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z\'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")'
                 }}>
                   {/* Date separator */}
@@ -2657,7 +2657,7 @@ const WhatsAppModule: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   ];
 
   return (
-    <div className="flex flex-col w-full bg-gray-50 dark:bg-gray-900 min-h-full">
+    <div className="flex flex-col w-full bg-gray-50 dark:bg-gray-900 min-h-full md:h-[calc(100dvh-64px)] md:min-h-0">
       {/* Top Navigation Bar — wraps into a visible grid on mobile so every option is reachable */}
       <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-3 py-2 md:px-4 md:py-0 flex flex-col lg:flex-row lg:items-center lg:justify-between lg:h-14 flex-shrink-0 gap-2">
         <div className="flex items-center justify-between gap-2 lg:justify-start">
@@ -2716,8 +2716,8 @@ const WhatsAppModule: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
         </div>
       </div>
 
-      {/* Content — grows naturally so the top nav scrolls away on mobile */}
-      <div className="flex-1 flex min-h-[calc(100dvh-220px)] md:min-h-[calc(100dvh-140px)]">
+      {/* Content — single natural scroll on mobile, pinned panes on desktop */}
+      <div className="flex-1 flex flex-col md:flex-row min-h-0">
         {currentView === 'connect' && (
           <QRConnectView
             connectionStatus={connectionStatus}
