@@ -558,6 +558,11 @@ app.use('/uploads', (_req, res) => {
 // Serve frontend in production
 if (NODE_ENV === 'production') {
   const clientBuildPath = path.join(__dirname, '..', '..', 'dist', 'client');
+  // Ensure mobile browsers always pick up the latest service worker (no stale cached bundles)
+  app.get('/sw.js', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.sendFile(path.join(clientBuildPath, 'sw.js'));
+  });
   app.use(express.static(clientBuildPath));
   app.use((req, res) => {
     if (!req.path.startsWith('/api')) {

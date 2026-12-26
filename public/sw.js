@@ -1,6 +1,6 @@
-const CACHE_NAME = 'bizzauto-v6';
-const STATIC_CACHE = 'bizzauto-static-v6';
-const DYNAMIC_CACHE = 'bizzauto-dynamic-v6';
+const CACHE_NAME = 'bizzauto-v7';
+const STATIC_CACHE = 'bizzauto-static-v7';
+const DYNAMIC_CACHE = 'bizzauto-dynamic-v7';
 
 const STATIC_ASSETS = [
   '/',
@@ -69,8 +69,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache first for static assets (JS, CSS, images, fonts)
-  if (url.pathname.match(/\.(js|css|png|jpg|jpeg|svg|ico|woff|woff2|webp|gif)$/)) {
+  // Network first for JS/CSS so every deploy is picked up immediately on mobile;
+  // cache first only for image/font assets which rarely change.
+  if (url.pathname.match(/\.(js|css)$/)) {
+    event.respondWith(networkFirst(request));
+    return;
+  }
+  if (url.pathname.match(/\.(png|jpg|jpeg|svg|ico|woff|woff2|webp|gif)$/)) {
     event.respondWith(cacheFirst(request));
     return;
   }
