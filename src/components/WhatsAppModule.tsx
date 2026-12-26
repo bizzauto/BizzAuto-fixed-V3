@@ -2742,6 +2742,21 @@ const WhatsAppModule: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
         </div>
       </div>
 
+      {/* Horizontally scrolling safety notice for Evolution API */}
+      <div
+        className="bg-amber-50 dark:bg-amber-950/40 border-b border-amber-300 dark:border-amber-800/60 py-1.5 flex-shrink-0 warning-ticker"
+        role="note"
+        aria-label="Evolution API safety warning"
+      >
+        <div className="warning-ticker-track text-xs sm:text-sm font-semibold text-amber-900 dark:text-amber-200">
+          {[0, 1, 2, 3].map(i => (
+            <span key={i} className="px-8 whitespace-nowrap">
+              ⚠️ Evolution API use karte samay temporary number use karo — high chances of WhatsApp ban
+            </span>
+          ))}
+        </div>
+      </div>
+
       {/* Content — single natural scroll on mobile, pinned panes on desktop */}
       <div className="flex-1 flex flex-col md:flex-row md:min-h-0">
         {currentView === 'connect' && (
