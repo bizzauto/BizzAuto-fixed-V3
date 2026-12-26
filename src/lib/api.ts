@@ -173,10 +173,12 @@ export const contactsAPI = {
   create: (data: any) => apiClient.post('/contacts', data),
   update: (id: string, data: any) => apiClient.put(`/contacts/${id}`, data),
   delete: (id: string) => apiClient.delete(`/contacts/${id}`),
-  import: (formData: FormData) =>
-    apiClient.post('/contacts/import', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    }),
+  import: (payload: FormData | { contacts: any[] }) =>
+    payload instanceof FormData
+      ? apiClient.post('/contacts/import', payload, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        })
+      : apiClient.post('/contacts/import', payload),
   search: (query: string) => apiClient.get('/contacts/search', { params: { q: query } }),
 };
 

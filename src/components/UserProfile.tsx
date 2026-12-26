@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  User, Mail, Phone, Shield, Key, Camera, Palette, Sparkles,
+  User, Mail, Phone, Shield, Key, Camera, Palette, Sparkles, Smartphone,
   CheckCircle, AlertCircle, Save, Clock, Building2, Loader2
 } from 'lucide-react';
 import { useAuthStore } from '../lib/authStore';
@@ -8,6 +8,7 @@ import { authAPI } from '../lib/api';
 import { useUIMode } from '../contexts/UIModeContext';
 import ThemeSelector from './ThemeSelector';
 import { UIModeSwitch } from './UIModeToggle';
+import MobileContactsPicker from './MobileContactsPicker';
 
 const UserProfile: React.FC = () => {
   const { user, business, updateProfile } = useAuthStore();
@@ -16,6 +17,7 @@ const UserProfile: React.FC = () => {
   const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
+  const [showMobileContacts, setShowMobileContacts] = useState(false);
 
   const [profile, setProfile] = useState({
     name: user?.name || '',
@@ -240,6 +242,29 @@ const UserProfile: React.FC = () => {
                   {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
                   Save Changes
                 </button>
+
+                {/* Add mobile/phone contacts to Profile so they are usable on PC too */}
+                <div className="pt-4 border-t border-gray-100 dark:border-gray-700">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-xl p-4">
+                    <div className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-lg bg-green-500 text-white flex items-center justify-center flex-shrink-0">
+                        <Smartphone size={18} />
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-gray-900 dark:text-white">Add Mobile Contacts to Profile</p>
+                        <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5">
+                          Pick contacts from your phone and save them here to use on PC as well.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setShowMobileContacts(true)}
+                      className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-xs sm:text-sm font-semibold rounded-lg whitespace-nowrap flex items-center justify-center gap-1.5 flex-shrink-0"
+                    >
+                      <User size={15} /> Import Contacts
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -367,6 +392,13 @@ const UserProfile: React.FC = () => {
           )}
         </div>
       </div>
+
+      <MobileContactsPicker
+        isOpen={showMobileContacts}
+        onClose={() => setShowMobileContacts(false)}
+        title="Add Mobile Contacts to Profile"
+        onImported={(created) => showToast(`${created} contact(s) added to your Profile`)}
+      />
     </div>
   );
 };

@@ -15,6 +15,7 @@ import apiClient, { whatsappAPI } from '../lib/api';
 import { useAuthStore } from '../lib/authStore';
 import ClaudeWhatsAppSettings from './ClaudeWhatsAppSettings';
 import UnofficialWhatsAppSettings from './UnofficialWhatsAppSettings';
+import MobileContactsPicker, { MobileContact } from './MobileContactsPicker';
 
 // ============================================================
 // TYPES
@@ -660,6 +661,7 @@ const ChatView: React.FC<{
     fetchTemplates().then(setTemplates);
   }, []);
   const [showNewChat, setShowNewChat] = useState(false);
+  const [showMobileContacts, setShowMobileContacts] = useState(false);
   const [newChatPhone, setNewChatPhone] = useState('');
   const [showSchedulePopup, setShowSchedulePopup] = useState(false);
   const [scheduleDate, setScheduleDate] = useState('');
@@ -788,6 +790,10 @@ const ChatView: React.FC<{
               Chats
             </h2>
             <div className="flex items-center gap-1">
+              <button onClick={() => setShowMobileContacts(true)} className="p-2 hover:bg-white/20 rounded-lg text-white flex items-center gap-1" title="Mobile Contacts">
+                <Smartphone size={19} />
+                <span className="hidden sm:inline text-xs font-semibold">Phone</span>
+              </button>
               <button onClick={() => setShowNewChat(true)} className="p-2 hover:bg-white/20 rounded-lg text-white" title="New Chat">
                 <Plus size={20} />
               </button>
@@ -1286,10 +1292,30 @@ const ChatView: React.FC<{
                   <Radio size={18} /> Broadcast
                 </button>
               </div>
+              <button onClick={() => setShowMobileContacts(true)} className="mt-3 w-full p-3 border border-green-300 dark:border-green-700 text-green-700 dark:text-green-300 rounded-xl font-medium hover:bg-green-50 dark:hover:bg-green-900/20 flex items-center justify-center gap-2">
+                <Smartphone size={18} /> Choose from Mobile Contacts
+              </button>
             </div>
           </div>
         )}
       </div>
+
+      <MobileContactsPicker
+        isOpen={showMobileContacts}
+        onClose={() => setShowMobileContacts(false)}
+        onMessage={(c: MobileContact) => selectContact({
+          id: `mobile-${c.phone}`,
+          name: c.name,
+          phone: `+91 ${c.phone}`,
+          avatar: c.name.slice(0, 2).toUpperCase(),
+          lastMessage: 'Start chatting...',
+          lastMessageTime: 'Now',
+          unreadCount: 0,
+          online: false,
+          tags: ['Mobile Contact'],
+          isGroup: false,
+        })}
+      />
     </div>
   );
 };
