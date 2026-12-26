@@ -1,9 +1,10 @@
 import { Router, Response } from 'express';
 import { prisma } from '../db.js';
-import { AuthRequest, requireRole } from '../middleware/auth.js';
+import { authenticate, AuthRequest, requireRole } from '../middleware/auth.js';
 import { qs } from '../utils/query.js';
 
 const router = Router();
+router.use(authenticate);
 
 /**
  * GET /api/goals
