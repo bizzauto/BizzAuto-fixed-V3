@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+/* Momentum scrolling for mobile scroll containers */
+.smooth-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
 /* ==================== CSS CUSTOM PROPERTIES ==================== */
 :root {
   /* Primary Colors */

@@ -475,12 +475,11 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
 
         {/* ===== PAGE CONTENT ===== */}
         <div
-          className="flex-1 overflow-y-auto"
+          className="flex-1 overflow-y-auto smooth-scroll"
           style={{
             minHeight: '0px',
             paddingBottom: 'env(safe-area-inset-bottom, 0px)',
             overscrollBehavior: 'contain',
-            WebkitOverflowScrolling: 'touch',
           }}
         >
           <div className="pb-16 md:pb-0">
