@@ -17,7 +17,7 @@ interface Note { id: string; content: string; createdAt: string; type: 'note' | 
 interface Activity { id: string; type: 'call' | 'email' | 'meeting' | 'whatsapp' | 'sms' | 'task'; title: string; description?: string; date: string; duration?: string; completed?: boolean; }
 interface Task { id: string; title: string; dueDate: string; completed: boolean; priority: 'low' | 'medium' | 'high'; assignedTo?: string; category?: string; }
 interface Pipeline { id: string; name: string; stages: { id: string; name: string; order: number; color?: string; dealCount?: number; dealValue?: number }[]; isDefault?: boolean; }
-interface Deal { id: string; contactId: string; contactName: string; title: string; value: number; stageId?: string; stage: string; probability: number; expectedClose: string; createdAt: string; notes?: string; products?: { name: string; quantity: number; price: number }[]; }
+interface Deal { id: string; contactId: string; contactName: string; title: string; value: number; stageId?: string; stage: string; probability: number; expectedClose: string; createdAt: string; notes?: string; gradient?: string; contactAvatar?: string; products?: { name: string; quantity: number; price: number }[]; }
 interface Invoice { id: string; number: string; customerName: string; customerEmail: string; customerPhone: string; items: InvoiceItem[]; subtotal: number; tax: number; total: number; status: 'draft' | 'sent' | 'paid' | 'overdue' | 'cancelled'; date: string; dueDate: string; paidDate?: string; paymentMethod?: string; notes?: string; }
 interface InvoiceItem { description: string; quantity: number; rate: number; amount: number; }
 interface LedgerEntry { id: string; date: string; type: 'income' | 'expense'; category: string; description: string; amount: number; paymentMethod?: 'cash' | 'bank' | 'upi' | 'card' | 'cheque'; invoiceId?: string; contactName?: string; reference?: string; recurring?: boolean; }
@@ -43,6 +43,7 @@ interface Contact {
   dealValue: number;
   lastActivity: string;
   avatar: string;
+  gradient?: string;
   createdAt: string;
   pipelineId?: string;
   notes?: Note[];
@@ -58,7 +59,7 @@ interface Contact {
 }
 
 interface Pipeline { id: string; name: string; stages: { id: string; name: string; order: number; color?: string; dealCount?: number; dealValue?: number }[]; isDefault?: boolean; }
-interface Deal { id: string; contactId: string; contactName: string; title: string; value: number; stageId?: string; stage: string; probability: number; expectedClose: string; createdAt: string; notes?: string; products?: { name: string; quantity: number; price: number }[]; }
+interface Deal { id: string; contactId: string; contactName: string; title: string; value: number; stageId?: string; stage: string; probability: number; expectedClose: string; createdAt: string; notes?: string; gradient?: string; contactAvatar?: string; products?: { name: string; quantity: number; price: number }[]; }
 interface Invoice { id: string; number: string; customerName: string; customerEmail: string; customerPhone: string; items: InvoiceItem[]; subtotal: number; tax: number; total: number; status: 'draft' | 'sent' | 'paid' | 'overdue' | 'cancelled'; date: string; dueDate: string; paidDate?: string; paymentMethod?: string; notes?: string; }
 interface LedgerEntry { id: string; date: string; type: 'income' | 'expense'; category: string; description: string; amount: number; paymentMethod?: 'cash' | 'bank' | 'upi' | 'card' | 'cheque'; invoiceId?: string; contactName?: string; reference?: string; recurring?: boolean; }
 interface Appointment { id: string; title: string; clientName: string; clientPhone: string; service: string; date: string; time: string; duration: number; status: 'scheduled' | 'confirmed' | 'completed' | 'cancelled' | 'no-show'; notes?: string; reminder: boolean; location?: string; staff?: string; }
@@ -298,7 +299,7 @@ export default function CRMPage() {
 
       {/* VIEWS NAVIGATION */}
       <div className="flex overflow-x-auto ai-glass rounded-2xl p-1.5 gap-1 scrollbar-hide">
-        {['contacts', 'pipeline', 'deals', 'invoices', 'ledger', 'appointments', 'goals', 'automation'].map(v => (
+        {(['contacts', 'pipeline', 'deals', 'invoices', 'ledger', 'appointments', 'goals', 'automation'] as const).map(v => (
           <button
             key={v}
             onClick={() => setViewMode(v)}
