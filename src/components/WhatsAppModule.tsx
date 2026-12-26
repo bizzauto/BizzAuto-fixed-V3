@@ -11,7 +11,7 @@ import {
   Star, Tag, Calendar, BarChart3, ExternalLink,
   AlertCircle, CheckCircle, VolumeX
 , Loader, Server} from 'lucide-react';
-import apiClient, { whatsappAPI } from '../lib/api';
+import apiClient, { campaignsAPI, whatsappAPI } from '../lib/api';
 import { useAuthStore } from '../lib/authStore';
 import ClaudeWhatsAppSettings from './ClaudeWhatsAppSettings';
 import UnofficialWhatsAppSettings from './UnofficialWhatsAppSettings';
@@ -423,8 +423,8 @@ const QRConnectView: React.FC<{
                   onClick={onConnect}
                   className="mt-2 px-4 sm:px-5 md:px-6 md:px-4 sm:px-6 md:px-8 py-3 bg-green-500 text-white rounded-xl hover:bg-green-600 transition-colors font-semibold shadow-lg shadow-green-500/30 flex items-center gap-2"
                 >
-                  <QrCode size={20} />
-                  Simulate Scan & Connect
+                  <Shield size={20} />
+                  Connect with Meta OAuth
                 </button>
               )}
             </div>
@@ -758,16 +758,12 @@ const ChatView: React.FC<{
     }
   };
 
-  const aiReplySuggestions = [
-    'Thank you for your interest! Our premium package includes unlimited access to all features. Would you like to proceed?',
-    'Hi! We appreciate your message. Our team is available Mon-Sat, 10 AM to 8 PM. How can we assist you?',
-    'Great question! Let me share our complete catalog with you. One moment please 😊',
-  ];
+  const aiReplySuggestions: string[] = [];
 
   const handleSendTemplate = (template: WATemplate) => {
     const newMsg: WAMessage = {
       id: `tmpl-${Date.now()}`,
-      content: template.content.replace(/\{\{1\}\}/g, selectedContact?.name || 'Customer').replace(/\{\{2\}\}/g, 'BizzAuto Solutions').replace(/\{\{3\}\}/g, 'https://www.bizzautoai.com').replace(/\{\{4\}\}/g, '+91 8983027975'),
+      content: template.content.replace(/\{\{1\}\}/g, selectedContact?.name || '').replace(/\{\{2\}\}/g, '').replace(/\{\{3\}\}/g, '').replace(/\{\{4\}\}/g, '9225513331'),
       timestamp: new Date().toISOString(),
       time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }),
       direction: 'outbound',
@@ -843,7 +839,7 @@ const ChatView: React.FC<{
                 type="tel"
                 value={newChatPhone}
                 onChange={(e) => setNewChatPhone(e.target.value)}
-                placeholder="+91 8983027975"
+                placeholder="9225513331"
                 className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:ring-2 focus:ring-green-500 focus:border-transparent"
               />
               <button
@@ -1077,7 +1073,9 @@ const ChatView: React.FC<{
                       <button onClick={() => setShowAIPanel(false)} className="text-purple-400 hover:text-purple-600 dark:text-purple-400"><X size={16} /></button>
                     </div>
                     <div className="space-y-2">
-                      {aiReplySuggestions.map((suggestion, i) => (
+                      {aiReplySuggestions.length === 0 ? (
+                        <p className="text-xs text-purple-700 dark:text-purple-300">No AI suggestions available right now.</p>
+                      ) : aiReplySuggestions.map((suggestion, i) => (
                         <button
                           key={i}
                           onClick={() => { setMessage(suggestion); setShowAIPanel(false); inputRef.current?.focus(); }}
@@ -1087,9 +1085,6 @@ const ChatView: React.FC<{
                         </button>
                       ))}
                     </div>
-                    <button className="mt-2 text-xs text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:text-purple-300 flex items-center gap-1">
-                      <RefreshCw size={12} /> Generate more suggestions
-                    </button>
                   </div>
                 )}
 
@@ -1236,40 +1231,23 @@ const ChatView: React.FC<{
                     <div>
                       <h4 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-2">CRM Details</h4>
                       <div className="space-y-2 text-sm">
-                        <div className="flex justify-between"><span className="text-gray-500 dark:text-gray-400">Stage:</span><span className="font-medium text-green-600 dark:text-green-400">Contacted</span></div>
-                        <div className="flex justify-between"><span className="text-gray-500 dark:text-gray-400">Deal Value:</span><span className="font-medium">₹50,000</span></div>
+                        <div className="flex justify-between"><span className="text-gray-500 dark:text-gray-400">Stage:</span><span className="font-medium text-gray-400">—</span></div>
+                        <div className="flex justify-between"><span className="text-gray-500 dark:text-gray-400">Deal Value:</span><span className="font-medium text-gray-400">—</span></div>
                         <div className="flex justify-between"><span className="text-gray-500 dark:text-gray-400">Source:</span><span className="font-medium">WhatsApp</span></div>
-                        <div className="flex justify-between"><span className="text-gray-500 dark:text-gray-400">Created:</span><span className="font-medium">Mar 15, 2024</span></div>
+                        <div className="flex justify-between"><span className="text-gray-500 dark:text-gray-400">Created:</span><span className="font-medium text-gray-400">—</span></div>
                       </div>
                     </div>
 
                     {/* Media */}
                     <div>
                       <h4 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-2">Shared Media</h4>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        {[1, 2, 3].map(i => (
-                          <div key={i} className="aspect-square bg-gray-100 dark:bg-gray-700 rounded-lg flex items-center justify-center">
-                            <ImageIcon size={20} className="text-gray-400" />
-                          </div>
-                        ))}
-                      </div>
+                      <p className="text-xs text-gray-400">No shared media yet</p>
                     </div>
 
                     {/* Activity */}
                     <div>
                       <h4 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-2">Recent Activity</h4>
-                      <div className="space-y-2">
-                        {[
-                          { action: 'Message received', time: '2 min ago', icon: <MessageSquare size={12} /> },
-                          { action: 'Tag added: Hot Lead', time: '1 hour ago', icon: <Tag size={12} /> },
-                          { action: 'Added to pipeline', time: '2 hours ago', icon: <Users size={12} /> },
-                        ].map((act, i) => (
-                          <div key={i} className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
-                            <div className="w-6 h-6 bg-gray-100 dark:bg-gray-700 rounded-full flex items-center justify-center text-gray-400">{act.icon}</div>
-                            <div className="flex-1"><p className="font-medium text-gray-700 dark:text-gray-200">{act.action}</p><p className="text-gray-400">{act.time}</p></div>
-                          </div>
-                        ))}
-                      </div>
+                      <p className="text-xs text-gray-400">No recent activity</p>
                     </div>
                   </div>
                 </div>
@@ -1418,9 +1396,9 @@ const BroadcastView: React.FC = () => {
           <p className="text-gray-600 dark:text-gray-300 mb-2">Successfully sent to {selectedContacts.length} contacts</p>
           <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">Template: {selectedTemplate?.name.replace(/_/g, ' ')}</p>
           <div className="grid grid-cols-3 gap-3 mb-6">
-            <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-3"><p className="text-lg font-bold text-blue-600 dark:text-blue-400">{selectedContacts.length}</p><p className="text-xs text-gray-500 dark:text-gray-400">Sent</p></div>
-            <div className="bg-green-50 dark:bg-green-900/20 rounded-lg p-3"><p className="text-lg font-bold text-green-600 dark:text-green-400">{Math.floor(selectedContacts.length * 0.95)}</p><p className="text-xs text-gray-500 dark:text-gray-400">Delivered</p></div>
-            <div className="bg-purple-50 dark:bg-purple-900/20 rounded-lg p-3"><p className="text-lg font-bold text-purple-600 dark:text-purple-400">{Math.floor(selectedContacts.length * 0.72)}</p><p className="text-xs text-gray-500 dark:text-gray-400">Read</p></div>
+            <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-3"><p className="text-lg font-bold text-blue-600 dark:text-blue-400">{selectedContacts.length}</p><p className="text-xs text-gray-500 dark:text-gray-400">Recipients</p></div>
+            <div className="bg-green-50 dark:bg-green-900/20 rounded-lg p-3"><p className="text-lg font-bold text-green-600 dark:text-green-400">—</p><p className="text-xs text-gray-500 dark:text-gray-400">Delivered</p></div>
+            <div className="bg-purple-50 dark:bg-purple-900/20 rounded-lg p-3"><p className="text-lg font-bold text-purple-600 dark:text-purple-400">—</p><p className="text-xs text-gray-500 dark:text-gray-400">Read</p></div>
           </div>
           <button onClick={() => { setStep('select'); setSelectedContacts([]); setSelectedTemplate(null); }} className="px-4 sm:px-5 md:px-6 py-3 bg-green-500 text-white rounded-xl hover:bg-green-600 font-medium">
             Send Another Broadcast
@@ -1457,7 +1435,7 @@ const BroadcastView: React.FC = () => {
               <div className="flex items-center justify-between mb-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Broadcast Name</label>
-                  <input type="text" value={broadcastName} onChange={e => setBroadcastName(e.target.value)} placeholder="e.g., Diwali Sale Announcement" className="w-full sm:w-72 md:w-80 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent" />
+                  <input type="text" value={broadcastName} onChange={e => setBroadcastName(e.target.value)} placeholder="Enter broadcast name" className="w-full sm:w-72 md:w-80 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent" />
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-sm text-gray-600 dark:text-gray-300"><strong className="text-green-600 dark:text-green-400">{selectedContacts.length}</strong> selected</span>
@@ -1565,7 +1543,6 @@ const BroadcastView: React.FC = () => {
                   <div className="flex justify-between p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg"><span className="text-gray-600 dark:text-gray-300">Recipients:</span><span className="font-medium text-green-600 dark:text-green-400">{selectedContacts.length} contacts</span></div>
                   <div className="flex justify-between p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg"><span className="text-gray-600 dark:text-gray-300">Template:</span><span className="font-medium">{selectedTemplate.name.replace(/_/g, ' ')}</span></div>
                   <div className="flex justify-between p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg"><span className="text-gray-600 dark:text-gray-300">Category:</span><span className="font-medium">{selectedTemplate.category}</span></div>
-                  <div className="flex justify-between p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg"><span className="text-gray-600 dark:text-gray-300">Est. Cost:</span><span className="font-medium">₹{(selectedContacts.length * 0.76).toFixed(2)}</span></div>
                 </div>
 
                 <div className="mt-4">
@@ -1683,14 +1660,14 @@ const BroadcastView: React.FC = () => {
                   <div className="bg-[#d9fdd3] rounded-xl rounded-tr-none p-3 shadow-sm">
                     <p className="text-sm text-gray-800 dark:text-gray-100 whitespace-pre-wrap">
                       {selectedTemplate.content
-                        .replace(/\{\{1\}\}/g, 'Rahul')
-                        .replace(/\{\{2\}\}/g, '30')
-                        .replace(/\{\{3\}\}/g, 'March 31')
-                        .replace(/\{\{4\}\}/g, '+91 8983027975')}
+                        .replace(/\{\{1\}\}/g, '[Name]')
+                        .replace(/\{\{2\}\}/g, '[Value]')
+                        .replace(/\{\{3\}\}/g, '[Date]')
+                        .replace(/\{\{4\}\}/g, '9225513331')}
                     </p>
                     {selectedTemplate.footer && <p className="text-xs text-gray-500 dark:text-gray-400 mt-2 italic">{selectedTemplate.footer}</p>}
                     <div className="flex items-center justify-end gap-1 mt-1">
-                      <span className="text-[10px] text-gray-500 dark:text-gray-400">10:30 AM</span>
+                      <span className="text-[10px] text-gray-500 dark:text-gray-400">{new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}</span>
                       <CheckCheck size={14} className="text-blue-500" />
                     </div>
                   </div>
@@ -1814,12 +1791,14 @@ const TemplateManagerView: React.FC = () => {
             <div className="flex justify-end gap-3">
               <button onClick={() => setShowCreate(false)} className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700">Cancel</button>
               <button
-                onClick={() => {
-                  if (newTemplate.name && newTemplate.content) {
-                    setTemplates(prev => [...prev, { id: `t-${Date.now()}`, ...newTemplate, status: 'pending' as const, variables: (newTemplate.content.match(/\{\{\d+\}\}/g) || []).map((_, i) => `var_${i + 1}`) }]);
+                onClick={async () => {
+                  if (!newTemplate.name || !newTemplate.content) return;
+                  try {
+                    await whatsappAPI.createTemplate(newTemplate);
+                    fetchTemplates().then(setTemplates);
                     setShowCreate(false);
                     setNewTemplate({ name: '', category: 'MARKETING', language: 'en', content: '', footer: '' });
-                  }
+                  } catch { /* API error — no fake local entry */ }
                 }}
                 className="px-4 sm:px-5 md:px-6 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 font-medium"
               >
@@ -1831,6 +1810,13 @@ const TemplateManagerView: React.FC = () => {
 
         {/* Templates List */}
         <div className="space-y-3">
+          {!templatesLoading && filtered.length === 0 && (
+            <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-10 text-center text-gray-500 dark:text-gray-400">
+              <FileText size={28} className="mx-auto mb-2 text-gray-300 dark:text-gray-600" />
+              <p className="text-sm font-medium">No templates found</p>
+              <p className="text-xs mt-1">Create a template to use it in broadcasts.</p>
+            </div>
+          )}
           {filtered.map(template => (
             <div key={template.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-5 hover:shadow-md transition-shadow">
               <div className="flex items-start justify-between mb-3">
@@ -1851,7 +1837,16 @@ const TemplateManagerView: React.FC = () => {
                 <div className="flex gap-1">
                   <button className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 dark:bg-gray-700 rounded-lg text-gray-500 dark:text-gray-400"><Copy size={16} /></button>
                   <button className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 dark:bg-gray-700 rounded-lg text-gray-500 dark:text-gray-400"><Edit3 size={16} /></button>
-                  <button className="p-2 hover:bg-red-50 rounded-lg text-red-500"><Trash2 size={16} /></button>
+                  <button
+                    onClick={async () => {
+                      try {
+                        await whatsappAPI.deleteTemplate(template.id);
+                        setTemplates(prev => prev.filter(t => t.id !== template.id));
+                      } catch { /* ignore */ }
+                    }}
+                    className="p-2 hover:bg-red-50 rounded-lg text-red-500"
+                    title="Delete template"
+                  ><Trash2 size={16} /></button>
                 </div>
               </div>
               <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-3 text-sm text-gray-700 dark:text-gray-200 whitespace-pre-wrap">{template.content}</div>
@@ -1876,9 +1871,9 @@ const TemplateManagerView: React.FC = () => {
 // ============================================================
 
 const WhatsAppSettingsView: React.FC = () => {
-  const [autoReplyEnabled, setAutoReplyEnabled] = useState(true);
-  const [welcomeMessage, setWelcomeMessage] = useState('Hello! 👋 Welcome to our business. How can we help you today?');
-  const [awayMessage, setAwayMessage] = useState('We are currently away. Our business hours are Mon-Sat, 10 AM to 8 PM IST. We\'ll get back to you soon!');
+  const [autoReplyEnabled, setAutoReplyEnabled] = useState(false);
+  const [welcomeMessage, setWelcomeMessage] = useState('');
+  const [awayMessage, setAwayMessage] = useState('');
   const [autoReplies, setAutoReplies] = useState<AutoReplyRule[]>([]);
   const [autoRepliesLoading, setAutoRepliesLoading] = useState(true);
 
@@ -1887,7 +1882,7 @@ const WhatsAppSettingsView: React.FC = () => {
   }, []);
   const [newKeyword, setNewKeyword] = useState('');
   const [newResponse, setNewResponse] = useState('');
-  const [businessHoursEnabled, setBusinessHoursEnabled] = useState(true);
+  const [businessHoursEnabled, setBusinessHoursEnabled] = useState(false);
 
   return (
     <div className="flex-1 flex flex-col bg-gray-50 dark:bg-gray-900">
@@ -1928,10 +1923,18 @@ const WhatsAppSettingsView: React.FC = () => {
                 <div>
                   <h4 className="text-sm font-semibold text-gray-900 dark:text-white mb-3">Keyword Auto-Replies</h4>
                   <div className="space-y-2 mb-4">
+                    {!autoRepliesLoading && autoReplies.length === 0 && (
+                      <p className="text-xs text-gray-400 py-2">No auto-reply rules configured yet.</p>
+                    )}
                     {autoReplies.map(rule => (
                       <div key={rule.id} className={`flex items-start gap-3 p-3 rounded-lg border ${rule.isActive ? 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800' : 'bg-gray-50 dark:bg-gray-900/50 dark:border-gray-700 border-gray-200'}`}>
                         <button
-                          onClick={() => setAutoReplies(prev => prev.map(r => r.id === rule.id ? { ...r, isActive: !r.isActive } : r))}
+                          onClick={async () => {
+                            try {
+                              await whatsappAPI.updateAutoReply(rule.id, { ...rule, isActive: !rule.isActive });
+                              setAutoReplies(prev => prev.map(r => r.id === rule.id ? { ...r, isActive: !r.isActive } : r));
+                            } catch { /* ignore */ }
+                          }}
                           className={`mt-1 w-8 h-4 rounded-full flex-shrink-0 transition-colors ${rule.isActive ? 'bg-green-500' : 'bg-gray-300'}`}
                         >
                           <div className={`w-3.5 h-3.5 bg-white rounded-full transition-transform shadow-sm ${rule.isActive ? 'translate-x-4' : 'translate-x-0.5'}`} />
@@ -1943,7 +1946,16 @@ const WhatsAppSettingsView: React.FC = () => {
                           </div>
                           <p className="text-xs text-gray-600 dark:text-gray-300 whitespace-pre-wrap">{rule.response.substring(0, 100)}...</p>
                         </div>
-                        <button onClick={() => setAutoReplies(prev => prev.filter(r => r.id !== rule.id))} className="p-1 hover:bg-red-100 rounded text-red-400"><Trash2 size={14} /></button>
+                        <button
+                          onClick={async () => {
+                            try {
+                              await whatsappAPI.deleteAutoReply(rule.id);
+                              setAutoReplies(prev => prev.filter(r => r.id !== rule.id));
+                            } catch { /* ignore */ }
+                          }}
+                          className="p-1 hover:bg-red-100 rounded text-red-400"
+                          title="Delete auto-reply"
+                        ><Trash2 size={14} /></button>
                       </div>
                     ))}
                   </div>
@@ -1956,12 +1968,14 @@ const WhatsAppSettingsView: React.FC = () => {
                       <textarea value={newResponse} onChange={e => setNewResponse(e.target.value)} placeholder="Auto-reply message..." className="col-span-2 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm" rows={2} />
                     </div>
                     <button
-                      onClick={() => {
-                        if (newKeyword && newResponse) {
-                          setAutoReplies(prev => [...prev, { id: `ar-${Date.now()}`, keyword: newKeyword, response: newResponse, isActive: true, matchType: 'contains' }]);
+                      onClick={async () => {
+                        if (!newKeyword || !newResponse) return;
+                        try {
+                          await whatsappAPI.createAutoReply({ keyword: newKeyword, response: newResponse, isActive: true });
+                          fetchAutoReplies().then(setAutoReplies);
                           setNewKeyword('');
                           setNewResponse('');
-                        }
+                        } catch { /* API error — no fake local rule */ }
                       }}
                       className="mt-3 px-4 py-2 bg-blue-500 text-white rounded-lg text-sm font-medium hover:bg-blue-600"
                     >
@@ -1989,9 +2003,9 @@ const WhatsAppSettingsView: React.FC = () => {
                 {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(day => (
                   <div key={day} className="flex items-center gap-4 text-sm">
                     <span className="w-24 text-gray-700 dark:text-gray-200 font-medium">{day}</span>
-                    <input type="time" defaultValue="10:00" className="px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm" />
+                    <input type="time" placeholder="Start" className="px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white" />
                     <span className="text-gray-400">to</span>
-                    <input type="time" defaultValue="20:00" className="px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm" />
+                    <input type="time" placeholder="End" className="px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white" />
                     <CheckCircle size={16} className="text-green-500" />
                   </div>
                 ))}
@@ -2011,27 +2025,20 @@ const WhatsAppSettingsView: React.FC = () => {
             </div>
             <div className="space-y-3">
               {[
-                { label: 'New message alert', desc: 'Get notified when a new message arrives', defaultChecked: true },
-                { label: 'Unread message reminder', desc: 'Remind after 5 minutes of unread messages', defaultChecked: true },
-                { label: 'Campaign completion', desc: 'Notify when a broadcast campaign completes', defaultChecked: true },
-                { label: 'Negative keyword alert', desc: 'Alert when customer uses negative words', defaultChecked: false },
+                { label: 'New message alert', desc: 'Get notified when a new message arrives' },
+                { label: 'Unread message reminder', desc: 'Remind after 5 minutes of unread messages' },
+                { label: 'Campaign completion', desc: 'Notify when a broadcast campaign completes' },
+                { label: 'Negative keyword alert', desc: 'Alert when customer uses negative words' },
               ].map((setting, i) => (
                 <label key={i} className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer">
                   <div>
                     <p className="text-sm font-medium text-gray-700 dark:text-gray-200">{setting.label}</p>
                     <p className="text-xs text-gray-500 dark:text-gray-400">{setting.desc}</p>
                   </div>
-                  <input type="checkbox" defaultChecked={setting.defaultChecked} className="w-4 h-4 text-green-500 rounded focus:ring-green-500" />
+                  <input type="checkbox" className="w-4 h-4 text-green-500 rounded focus:ring-green-500" />
                 </label>
               ))}
             </div>
-          </div>
-
-          {/* Save Button */}
-          <div className="flex justify-end">
-            <button className="px-4 sm:px-5 md:px-6 md:px-4 sm:px-6 md:px-8 py-3 bg-green-500 text-white rounded-xl hover:bg-green-600 font-semibold shadow-lg shadow-green-500/20">
-              💾 Save All Settings
-            </button>
           </div>
         </div>
       </div>
@@ -2044,12 +2051,21 @@ const WhatsAppSettingsView: React.FC = () => {
 // ============================================================
 
 const CampaignsView: React.FC = () => {
-  const campaigns = [
-    { id: 'c1', name: 'Diwali Sale 2024', status: 'active', sent: 1250, delivered: 1200, read: 890, replied: 156, template: 'diwali_offer', createdAt: '2 days ago' },
-    { id: 'c2', name: 'New Year Greetings', status: 'scheduled', sent: 0, delivered: 0, read: 0, replied: 0, template: 'welcome_message', createdAt: '1 day ago' },
-    { id: 'c3', name: 'Flash Sale Weekend', status: 'completed', sent: 800, delivered: 780, read: 650, replied: 120, template: 'welcome_message', createdAt: '5 days ago' },
-    { id: 'c4', name: 'Follow-up Drip', status: 'draft', sent: 0, delivered: 0, read: 0, replied: 0, template: 'feedback_request', createdAt: '3 hours ago' },
-  ];
+  const [campaigns, setCampaigns] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    campaignsAPI.list({ limit: 100 })
+      .then(res => setCampaigns(res.data?.data?.campaigns || []))
+      .catch(() => setCampaigns([]))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const totalSent = campaigns.reduce((s, c) => s + (c.sent || c.totalSent || 0), 0);
+  const totalDelivered = campaigns.reduce((s, c) => s + (c.delivered || c.totalDelivered || 0), 0);
+  const totalRead = campaigns.reduce((s, c) => s + (c.read || c.totalRead || 0), 0);
+  const totalReplied = campaigns.reduce((s, c) => s + (c.totalReplied || 0), 0);
+  const pct = (part: number, total: number) => total > 0 ? `${((part / total) * 100).toFixed(1)}%` : '—';
 
   const statusConfig: Record<string, { color: string; bg: string }> = {
     active: { color: 'text-green-700 dark:text-green-300', bg: 'bg-green-100' },
@@ -2061,68 +2077,76 @@ const CampaignsView: React.FC = () => {
   return (
     <div className="flex-1 flex flex-col bg-gray-50 dark:bg-gray-900">
       <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 sm:px-5 md:px-6 py-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2"><Zap size={22} className="text-yellow-500" /> Campaigns</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage your drip campaigns and automated sequences</p>
-          </div>
-          <button className="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 font-medium flex items-center gap-2">
-            <Plus size={18} /> New Campaign
-          </button>
+        <div>
+          <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2"><Zap size={22} className="text-yellow-500" /> Campaigns</h2>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage your drip campaigns and automated sequences</p>
         </div>
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 sm:p-5 md:p-6">
-        {/* Summary Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3 sm:gap-4 mb-6">
+        {/* Summary Cards — derived from real campaign data */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 sm:gap-4 mb-6">
           <div className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700 text-center">
-            <p className="text-xl sm:text-2xl sm:text-3xl font-bold text-green-600 dark:text-green-400">2,050</p>
+            <p className="text-xl sm:text-2xl font-bold text-green-600 dark:text-green-400">{totalSent.toLocaleString()}</p>
             <p className="text-sm text-gray-500 dark:text-gray-400">Total Sent</p>
           </div>
           <div className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700 text-center">
-            <p className="text-xl sm:text-2xl sm:text-3xl font-bold text-blue-600 dark:text-blue-400">96.5%</p>
+            <p className="text-xl sm:text-2xl font-bold text-blue-600 dark:text-blue-400">{pct(totalDelivered, totalSent)}</p>
             <p className="text-sm text-gray-500 dark:text-gray-400">Delivery Rate</p>
           </div>
           <div className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700 text-center">
-            <p className="text-xl sm:text-2xl sm:text-3xl font-bold text-purple-600 dark:text-purple-400">72.8%</p>
+            <p className="text-xl sm:text-2xl font-bold text-purple-600 dark:text-purple-400">{pct(totalRead, totalSent)}</p>
             <p className="text-sm text-gray-500 dark:text-gray-400">Read Rate</p>
           </div>
           <div className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700 text-center">
-            <p className="text-xl sm:text-2xl sm:text-3xl font-bold text-orange-600 dark:text-orange-300">13.4%</p>
+            <p className="text-xl sm:text-2xl font-bold text-orange-600 dark:text-orange-300">{pct(totalReplied, totalSent)}</p>
             <p className="text-sm text-gray-500 dark:text-gray-400">Reply Rate</p>
           </div>
         </div>
 
         {/* Campaigns List */}
+        {!loading && campaigns.length === 0 && (
+          <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-10 text-center text-gray-500 dark:text-gray-400">
+            <Zap size={28} className="mx-auto mb-2 text-gray-300 dark:text-gray-600" />
+            <p className="text-sm font-medium">No campaigns yet</p>
+            <p className="text-xs mt-1">Create a broadcast or campaign to see it here.</p>
+          </div>
+        )}
         <div className="space-y-3">
-          {campaigns.map(campaign => (
-            <div key={campaign.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-5 hover:shadow-md transition-shadow">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-3">
-                  <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${campaign.status === 'active' ? 'bg-green-100 dark:bg-green-900/30' : campaign.status === 'scheduled' ? 'bg-blue-100 dark:bg-blue-900/30' : campaign.status === 'draft' ? 'bg-orange-100 dark:bg-orange-900/30' : 'bg-gray-100 dark:bg-gray-700'}`}>
-                    {campaign.status === 'active' ? <Radio size={20} className="text-green-600 dark:text-green-400 animate-pulse" /> : campaign.status === 'scheduled' ? <Clock size={20} className="text-blue-600 dark:text-blue-400" /> : campaign.status === 'draft' ? <Edit3 size={20} className="text-orange-600 dark:text-orange-300" /> : <CheckCircle size={20} className="text-gray-600 dark:text-gray-300" />}
+          {campaigns.map(campaign => {
+            const sent = campaign.sent || campaign.totalSent || 0;
+            const delivered = campaign.delivered || campaign.totalDelivered || 0;
+            const read = campaign.read || campaign.totalRead || 0;
+            const replied = campaign.totalReplied || 0;
+            return (
+              <div key={campaign.id} className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${campaign.status === 'active' ? 'bg-green-100 dark:bg-green-900/30' : campaign.status === 'scheduled' ? 'bg-blue-100 dark:bg-blue-900/30' : campaign.status === 'draft' ? 'bg-orange-100 dark:bg-orange-900/30' : 'bg-gray-100 dark:bg-gray-700'}`}>
+                      {campaign.status === 'active' ? <Radio size={20} className="text-green-600 dark:text-green-400" /> : campaign.status === 'scheduled' ? <Clock size={20} className="text-blue-600 dark:text-blue-400" /> : campaign.status === 'draft' ? <Edit3 size={20} className="text-orange-600 dark:text-orange-300" /> : <CheckCircle size={20} className="text-gray-600 dark:text-gray-300" />}
+                    </div>
+                    <div>
+                      <h4 className="font-semibold text-gray-900 dark:text-white">{campaign.name}</h4>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Created {campaign.createdAt ? new Date(campaign.createdAt).toLocaleDateString('en-IN') : '—'}
+                        {campaign.templateName ? ` • Template: ${campaign.templateName.replace(/_/g, ' ')}` : ''}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h4 className="font-semibold text-gray-900 dark:text-white">{campaign.name}</h4>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">Created {campaign.createdAt} • Template: {campaign.template.replace(/_/g, ' ')}</p>
-                  </div>
+                  <span className={`text-xs font-semibold px-3 py-1 rounded-full ${statusConfig[campaign.status]?.bg || 'bg-gray-100'} ${statusConfig[campaign.status]?.color || 'text-gray-600'}`}>{campaign.status}</span>
                 </div>
-                <div className="flex items-center gap-3">
-                  <span className={`text-xs font-semibold px-3 py-1 rounded-full ${statusConfig[campaign.status]?.bg} ${statusConfig[campaign.status]?.color}`}>{campaign.status}</span>
-                  <button className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 dark:bg-gray-700 rounded-lg"><MoreVertical size={16} className="text-gray-500 dark:text-gray-400" /></button>
-                </div>
-              </div>
 
-              {campaign.sent > 0 && (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
-                  <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-2.5 text-center"><p className="text-lg font-bold text-blue-600 dark:text-blue-400">{campaign.sent.toLocaleString()}</p><p className="text-xs text-gray-500 dark:text-gray-400">Sent</p></div>
-                  <div className="bg-green-50 dark:bg-green-900/20 rounded-lg p-2.5 text-center"><p className="text-lg font-bold text-green-600 dark:text-green-400">{campaign.delivered.toLocaleString()}</p><p className="text-xs text-gray-500 dark:text-gray-400">Delivered</p></div>
-                  <div className="bg-purple-50 dark:bg-purple-900/20 rounded-lg p-2.5 text-center"><p className="text-lg font-bold text-purple-600 dark:text-purple-400">{campaign.read.toLocaleString()}</p><p className="text-xs text-gray-500 dark:text-gray-400">Read</p></div>
-                  <div className="bg-orange-50 dark:bg-orange-900/20 rounded-lg p-2.5 text-center"><p className="text-lg font-bold text-orange-600 dark:text-orange-300">{campaign.replied.toLocaleString()}</p><p className="text-xs text-gray-500 dark:text-gray-400">Replied</p></div>
-                </div>
-              )}
-            </div>
-          ))}
+                {sent > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+                    <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-2.5 text-center"><p className="text-lg font-bold text-blue-600 dark:text-blue-400">{sent.toLocaleString()}</p><p className="text-xs text-gray-500 dark:text-gray-400">Sent</p></div>
+                    <div className="bg-green-50 dark:bg-green-900/20 rounded-lg p-2.5 text-center"><p className="text-lg font-bold text-green-600 dark:text-green-400">{delivered.toLocaleString()}</p><p className="text-xs text-gray-500 dark:text-gray-400">Delivered</p></div>
+                    <div className="bg-purple-50 dark:bg-purple-900/20 rounded-lg p-2.5 text-center"><p className="text-lg font-bold text-purple-600 dark:text-purple-400">{read.toLocaleString()}</p><p className="text-xs text-gray-500 dark:text-gray-400">Read</p></div>
+                    <div className="bg-orange-50 dark:bg-orange-900/20 rounded-lg p-2.5 text-center"><p className="text-lg font-bold text-orange-600 dark:text-orange-300">{replied.toLocaleString()}</p><p className="text-xs text-gray-500 dark:text-gray-400">Replied</p></div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
@@ -2242,7 +2266,7 @@ const ScheduledMessagesView: React.FC = () => {
                   type="tel"
                   value={form.phone}
                   onChange={e => setForm({ ...form, phone: e.target.value })}
-                  placeholder="+91 8983027975"
+                  placeholder="9225513331"
                   className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-green-500 text-sm"
                 />
               </div>

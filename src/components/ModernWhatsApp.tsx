@@ -458,19 +458,17 @@ const AnalyticsView: React.FC = () => {
     <div className="space-y-3 sm:space-y-4">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { label: 'Total Sent', value: 0, icon: <Send size={18} />, gradient: 'from-indigo-500 to-purple-500' },
-          { label: 'Delivery Rate', value: 0, suffix: '%', icon: <CheckCircle2 size={18} />, gradient: 'from-emerald-500 to-teal-500' },
-          { label: 'Reply Rate', value: 0, suffix: '%', icon: <MessageSquare size={18} />, gradient: 'from-pink-500 to-rose-500' },
-          { label: 'Cost Saved', value: 0, prefix: '₹', icon: <DollarSign size={18} />, gradient: 'from-amber-500 to-orange-500' },
+          { label: 'Total Sent', icon: <Send size={18} />, gradient: 'from-indigo-500 to-purple-500' },
+          { label: 'Delivery Rate', icon: <CheckCircle2 size={18} />, gradient: 'from-emerald-500 to-teal-500' },
+          { label: 'Reply Rate', icon: <MessageSquare size={18} />, gradient: 'from-pink-500 to-rose-500' },
+          { label: 'Cost Saved', icon: <DollarSign size={18} />, gradient: 'from-amber-500 to-orange-500' },
         ].map((s, i) => (
           <div key={i} className="ai-glass rounded-2xl p-3.5 sm:p-4 ai-lift">
             <div className={`w-9 h-9 rounded-lg bg-gradient-to-br ${s.gradient} flex items-center justify-center text-white mb-2`}>
               {s.icon}
             </div>
             <p className="text-[10px] text-slate-400 font-medium">{s.label}</p>
-            <p className="text-lg sm:text-xl font-black text-white mt-0.5">
-              <AnimatedCounter value={s.value} prefix={s.prefix} suffix={s.suffix} />
-            </p>
+            <p className="text-lg sm:text-xl font-black text-white mt-0.5">—</p>
           </div>
         ))}
       </div>
