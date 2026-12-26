@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Search, Plus, Filter, Download, MoreVertical, Mail, Phone, Tag, Edit3, Trash2, Eye, UserPlus, Upload, DollarSign,
-  TrendingUp, Calendar, Clock, MessageSquare, FileText, Bell, CheckCircle, X, Star, Activity, ArrowUp, ArrowDown,
+  TrendingUp, TrendingDown, Flame, Layers, Calendar, Clock, MessageSquare, FileText, Bell, CheckCircle, X, Star, Activity, ArrowUp, ArrowDown,
   BarChart3, PieChart, Target, Award, AlertCircle, RefreshCw, ChevronDown, ChevronRight, Users, Building2, MapPin,
   Globe, Linkedin, Twitter, Facebook, Copy, Check, List, Grid, Columns, Settings, Share2, Printer, Smartphone,
   Zap, Shield, Flag, MessageCircle, Paperclip, Camera, Video, Headphones, Heart, ThumbsUp, Send, Brain
@@ -111,6 +111,17 @@ export default function CRMPage() {
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
+  };
+
+  const handleDealStageChange = async (dealId: string, newStage: string) => {
+    try {
+      await dealsAPI.updateStage(dealId, { stage: newStage });
+      setDeals(prev => prev.map(d => d.id === dealId ? { ...d, stage: newStage } : d));
+      showToast('Deal stage updated', 'success');
+    } catch (err) {
+      console.error('Failed to update deal stage:', err);
+      showToast('Failed to update deal stage', 'error');
+    }
   };
 
   // Initialize - try API first, no demo data fallbacks
@@ -363,7 +374,7 @@ export default function CRMPage() {
 
         {/* PIPELINE VIEW */}
         {viewMode === 'pipeline' && (
-          <PipelineViewEnhanced />
+          <PipelineViewEnhanced deals={deals} onDealStageChange={handleDealStageChange} />
         )}
 
         {/* DEALS VIEW */}
