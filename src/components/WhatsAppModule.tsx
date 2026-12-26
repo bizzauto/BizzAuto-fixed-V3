@@ -2575,23 +2575,23 @@ const WhatsAppModule: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   ];
 
   return (
-    <div className="h-screen flex flex-col bg-gray-50 dark:bg-gray-900">
-      {/* Top Navigation Bar */}
-      <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 flex items-center justify-between h-14 flex-shrink-0">
-        <div className="flex items-center gap-3">
-          <button onClick={onBack} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 dark:bg-gray-700 rounded-lg text-gray-600 dark:text-gray-300" title="Back to Dashboard">
-            <ArrowLeft size={20} />
-          </button>
-          <div className="w-px h-6 bg-gray-200" />
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-green-500 rounded-lg flex items-center justify-center">
+    <div className="flex flex-col bg-gray-50 dark:bg-gray-900 h-[calc(100dvh-180px)] min-h-[420px] md:h-[calc(100dvh-64px)] md:min-h-0">
+      {/* Top Navigation Bar — wraps into a visible grid on mobile so every option is reachable */}
+      <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-3 py-2 md:px-4 md:py-0 flex flex-col lg:flex-row lg:items-center lg:justify-between lg:h-14 flex-shrink-0 gap-2">
+        <div className="flex items-center justify-between gap-2 lg:justify-start">
+          <div className="flex items-center gap-2 lg:gap-3 min-w-0">
+            <button onClick={onBack} className="hidden lg:block p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-gray-600 dark:text-gray-300 flex-shrink-0" title="Back to Dashboard">
+              <ArrowLeft size={20} />
+            </button>
+            <div className="w-px h-6 bg-gray-200 hidden lg:block" />
+            <div className="w-8 h-8 bg-green-500 rounded-lg flex items-center justify-center flex-shrink-0">
               <MessageSquare size={18} className="text-white" />
             </div>
-            <div>
-              <h1 className="text-sm font-bold text-gray-900 dark:text-white">WhatsApp Business</h1>
+            <div className="min-w-0">
+              <h1 className="text-sm font-bold text-gray-900 dark:text-white truncate">WhatsApp Business</h1>
               <div className="flex items-center gap-1.5">
-                <div className={`w-2 h-2 rounded-full ${connectionStatus === 'connected' ? 'bg-green-500' : 'bg-red-500'}`} />
-                <span className={`text-xs ${connectionStatus === 'connected' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                <div className={`w-2 h-2 rounded-full flex-shrink-0 ${connectionStatus === 'connected' ? 'bg-green-500' : 'bg-red-500'}`} />
+                <span className={`text-xs truncate ${connectionStatus === 'connected' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                   {connectionStatus === 'connected'
                     ? `Connected${connectionMode === 'evolution' ? ' (Evolution)' : ''} ${connectedPhone}`
                     : `Disconnected${apiLoading ? ' - Loading...' : ''}`}
@@ -2599,23 +2599,28 @@ const WhatsAppModule: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
               </div>
             </div>
           </div>
+
+          <div className="flex items-center gap-1 lg:hidden">
+            <button className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-gray-600 dark:text-gray-300" title="Notifications"><Bell size={18} /></button>
+            <button className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-gray-600 dark:text-gray-300" title="Analytics"><BarChart3 size={18} /></button>
+          </div>
         </div>
 
-        {/* Nav Items */}
-        <div className="flex items-center gap-1">
+        {/* Nav Items: 3-column grid on phones, 5-column on tablets, single row on desktop */}
+        <div className="grid grid-cols-3 sm:grid-cols-5 lg:flex lg:items-center gap-1 w-full lg:w-auto">
           {navItems.map(item => (
             <button
               key={item.id}
               onClick={() => setCurrentView(item.id)}
-              className={`relative flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-all ${currentView === item.id
+              className={`relative flex items-center justify-center lg:justify-start gap-1 lg:gap-1.5 px-2 py-2 lg:px-3 lg:py-2 rounded-lg text-[11px] lg:text-sm font-medium transition-all min-w-0 ${currentView === item.id
                 ? 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300'
                 : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
                 }`}
             >
-              {item.icon}
-              <span className="hidden md:inline">{item.label}</span>
+              <span className="flex-shrink-0">{item.icon}</span>
+              <span className="truncate">{item.label}</span>
               {item.badge && item.badge > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
                   {item.badge}
                 </span>
               )}
@@ -2623,9 +2628,9 @@ const WhatsAppModule: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
-          <button className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 dark:bg-gray-700 rounded-lg text-gray-600 dark:text-gray-300"><Bell size={18} /></button>
-          <button className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 dark:bg-gray-700 rounded-lg text-gray-600 dark:text-gray-300"><BarChart3 size={18} /></button>
+        <div className="hidden lg:flex items-center gap-2">
+          <button className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-gray-600 dark:text-gray-300" title="Notifications"><Bell size={18} /></button>
+          <button className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-gray-600 dark:text-gray-300" title="Analytics"><BarChart3 size={18} /></button>
         </div>
       </div>
 

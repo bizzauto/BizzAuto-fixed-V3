@@ -44,7 +44,7 @@ const ModernWhatsApp: React.FC = () => {
   };
 
   return (
-    <div className="relative min-h-screen p-4 sm:p-5 md:p-6 lg:p-8 space-y-4 sm:space-y-5">
+    <div className="relative min-h-full p-3 sm:p-5 md:p-6 lg:p-8 space-y-4 sm:space-y-5">
       {/* HERO HEADER */}
       <div className="ai-fade-in-up relative overflow-hidden rounded-3xl p-5 sm:p-6 md:p-7 ai-aurora">
         <div className="absolute -top-20 -right-20 w-80 h-80 bg-emerald-500/30 rounded-full blur-3xl" />
@@ -80,20 +80,20 @@ const ModernWhatsApp: React.FC = () => {
         </div>
       </div>
 
-      {/* TABS */}
-      <div className="flex overflow-x-auto ai-glass rounded-2xl p-1.5 gap-1 scrollbar-hide">
+      {/* TABS — visible grid on mobile, scrollable row on larger screens */}
+      <div className="grid grid-cols-3 sm:flex sm:overflow-x-auto ai-glass rounded-2xl p-1.5 gap-1 scrollbar-hide">
         {tabs.map(tab => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+            className={`flex items-center justify-center sm:justify-start gap-1 sm:gap-1.5 px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-sm font-semibold whitespace-nowrap transition-all min-w-0 ${
               activeTab === tab.id
                 ? 'ai-aurora text-white shadow-lg shadow-indigo-500/30'
                 : 'text-slate-300 hover:bg-white/5'
             }`}
           >
-            {tab.icon}
-            <span className="hidden sm:inline">{tab.label}</span>
+            <span className="flex-shrink-0">{tab.icon}</span>
+            <span className="truncate">{tab.label}</span>
           </button>
         ))}
       </div>

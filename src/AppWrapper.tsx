@@ -5,7 +5,7 @@ import { MobileApp } from './lib/capacitor-app';
 import PageSkeleton from './components/PageSkeleton';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/Toast';
-import ThemeSelector from './components/ThemeSelector';
+
 import NetworkStatus from './components/NetworkStatus';
 import { UIModeProvider, useUIMode } from './contexts/UIModeContext';
 import { LanguageProvider } from './contexts/LanguageContext';
@@ -923,8 +923,7 @@ function AppRoutes() {
     </Routes>
       </Suspense>
     <NetworkStatus />
-    <ThemeSelector />
-    <UIModeToggle />
+    <UIModeToggle showFloatingButton={false} />
     <PWAInstallBanner />
     <CookieConsentBanner />
     </ToastProvider>

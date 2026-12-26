@@ -32,7 +32,49 @@ const OrbsLayer: React.FC = () => {
   );
 };
 
-const UIModeToggle: React.FC = () => {
+export const UIModeSwitch: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+  const { mode, setMode } = useUIMode();
+  return mode === 'classic' ? (
+    <button
+      onClick={() => setMode('ai')}
+      className={compact
+        ? 'flex items-center gap-2 px-4 py-2 ai-aurora text-white text-sm font-semibold rounded-xl shadow-md'
+        : 'group flex items-center gap-1.5 sm:gap-2 px-3 py-2 sm:px-4 sm:py-3 ai-aurora text-white font-semibold rounded-full shadow-2xl shadow-indigo-500/40 hover:shadow-indigo-500/60 transition-all'}
+      style={compact ? undefined : { minHeight: 40 }}
+      title="Try our AI-powered UI"
+    >
+      <Sparkles size={16} className={compact ? '' : 'sm:w-[18px] sm:h-[18px]'} />
+      <span className={compact ? '' : 'hidden sm:inline text-sm'}>Try AI UI</span>
+      {!compact && (
+        <span className="absolute -top-1 -right-1 flex h-3 w-3">
+          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-pink-400 opacity-75" />
+          <span className="relative inline-flex rounded-full h-3 w-3 bg-pink-500" />
+        </span>
+      )}
+    </button>
+  ) : (
+    <button
+      onClick={() => setMode('classic')}
+      className={compact
+        ? 'flex items-center gap-2 px-4 py-2 bg-indigo-50 dark:bg-gray-700 text-indigo-700 dark:text-indigo-200 text-sm font-semibold rounded-xl'
+        : 'group flex items-center gap-1.5 sm:gap-2 px-3 py-2 sm:px-4 sm:py-3 ai-glass text-slate-200 font-semibold rounded-full hover:bg-white/10 transition-all'}
+      style={compact ? undefined : { minHeight: 40 }}
+      title="Switch to Classic UI"
+    >
+      <Brain size={16} className={compact ? '' : 'sm:w-[18px] sm:h-[18px] text-indigo-300'} />
+      <span className={compact ? '' : 'hidden sm:inline text-sm'}>AI Mode</span>
+      <span className="ml-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 text-[10px] font-bold">
+        <Check size={10} />
+      </span>
+    </button>
+  );
+};
+
+interface UIModeToggleProps {
+  showFloatingButton?: boolean;
+}
+
+const UIModeToggle: React.FC<UIModeToggleProps> = ({ showFloatingButton = true }) => {
   const { mode, setMode } = useUIMode();
   const [showBanner, setShowBanner] = useState(false);
 
@@ -83,38 +125,12 @@ const UIModeToggle: React.FC = () => {
         </div>
       )}
 
-      {/* Fixed toggle button — top-right on mobile (out of scroll path),
-          bottom-right on desktop where the bottom nav is hidden. */}
-      <div className="fixed top-3 right-3 sm:bottom-6 sm:top-auto sm:right-6 z-40">
-        {mode === 'classic' ? (
-          <button
-            onClick={() => setMode('ai')}
-            className="group flex items-center gap-1.5 sm:gap-2 px-3 py-2 sm:px-4 sm:py-3 ai-aurora text-white font-semibold rounded-full shadow-2xl shadow-indigo-500/40 hover:shadow-indigo-500/60 transition-all"
-            style={{ minHeight: 40 }}
-            title="Try our AI-powered UI"
-          >
-            <Sparkles size={16} className="sm:w-[18px] sm:h-[18px]" />
-            <span className="hidden sm:inline text-sm">Try AI UI</span>
-            <span className="absolute -top-1 -right-1 flex h-3 w-3">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-pink-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-3 w-3 bg-pink-500" />
-            </span>
-          </button>
-        ) : (
-          <button
-            onClick={() => setMode('classic')}
-            className="group flex items-center gap-1.5 sm:gap-2 px-3 py-2 sm:px-4 sm:py-3 ai-glass text-slate-200 font-semibold rounded-full hover:bg-white/10 transition-all"
-            style={{ minHeight: 40 }}
-            title="Switch to Classic UI"
-          >
-            <Brain size={16} className="sm:w-[18px] sm:h-[18px] text-indigo-300" />
-            <span className="hidden sm:inline text-sm">AI Mode</span>
-            <span className="ml-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
-              <Check size={10} />
-            </span>
-          </button>
-        )}
-      </div>
+      {/* Floating toggle button is disabled — UI mode is managed in Profile > Appearance */}
+      {showFloatingButton && (
+        <div className="fixed top-3 right-3 sm:bottom-6 sm:top-auto sm:right-6 z-40">
+          <UIModeSwitch />
+        </div>
+      )}
     </>
   );
 };

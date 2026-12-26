@@ -1,13 +1,17 @@
 import React, { useState } from 'react';
 import {
-  User, Mail, Phone, Shield, Key, Camera,
+  User, Mail, Phone, Shield, Key, Camera, Palette, Sparkles,
   CheckCircle, AlertCircle, Save, Clock, Building2, Loader2
 } from 'lucide-react';
 import { useAuthStore } from '../lib/authStore';
 import { authAPI } from '../lib/api';
+import { useUIMode } from '../contexts/UIModeContext';
+import ThemeSelector from './ThemeSelector';
+import { UIModeSwitch } from './UIModeToggle';
 
 const UserProfile: React.FC = () => {
   const { user, business, updateProfile } = useAuthStore();
+  const { mode } = useUIMode();
   const [activeSection, setActiveSection] = useState('profile');
   const [toast, setToast] = useState<{ message: string; type: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -142,15 +146,16 @@ const UserProfile: React.FC = () => {
         {/* Settings Sections */}
         <div className="lg:col-span-2 space-y-6">
           {/* Navigation Tabs */}
-          <div className="bg-white rounded-lg shadow-sm border border-gray-100 p-2 flex gap-2">
+          <div className="bg-white rounded-lg shadow-sm border border-gray-100 p-2 flex flex-wrap gap-2">
             {[
               { id: 'profile', label: 'Profile', icon: <User size={16} /> },
+              { id: 'appearance', label: 'Appearance', icon: <Palette size={16} /> },
               { id: 'security', label: 'Security', icon: <Key size={16} /> },
             ].map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveSection(tab.id)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                className={`flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all ${
                   activeSection === tab.id
                     ? 'bg-blue-50 text-blue-600'
                     : 'text-gray-600 hover:bg-gray-50'
@@ -161,6 +166,24 @@ const UserProfile: React.FC = () => {
               </button>
             ))}
           </div>
+
+          {/* Appearance Section (Theme + UI Mode) */}
+          {activeSection === 'appearance' && (
+            <div className="space-y-6">
+              <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-100 dark:border-gray-700 p-4 sm:p-6">
+                <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2 flex items-center gap-2">
+                  <Sparkles size={20} className="text-indigo-600" />
+                  Interface Mode
+                </h3>
+                <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mb-4">
+                  Currently using <strong className="text-gray-800 dark:text-gray-200">{mode === 'ai' ? 'AI' : 'Classic'}</strong> interface.
+                  Switch anytime — your choice is saved automatically.
+                </p>
+                <UIModeSwitch compact />
+              </div>
+              <ThemeSelector />
+            </div>
+          )}
 
           {/* Profile Section */}
           {activeSection === 'profile' && (
