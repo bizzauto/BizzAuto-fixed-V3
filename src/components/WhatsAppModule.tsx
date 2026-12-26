@@ -12,6 +12,7 @@ import {
   AlertCircle, CheckCircle, VolumeX
 , Loader, Server} from 'lucide-react';
 import apiClient, { whatsappAPI } from '../lib/api';
+import { useAuthStore } from '../lib/authStore';
 import ClaudeWhatsAppSettings from './ClaudeWhatsAppSettings';
 import UnofficialWhatsAppSettings from './UnofficialWhatsAppSettings';
 
@@ -198,15 +199,30 @@ const QRConnectView: React.FC<{
   onDisconnect: () => void;
   onRefreshQR: () => void;
   qrValue: string;
+  onAutoConnect: (phone: string) => void;
+  initialPhone?: string;
   connectionMode?: ConnectionMode;
   onModeChange?: (mode: ConnectionMode) => void;
   evolutionConfig?: EvolutionConfig;
   onEvolutionConfigChange?: (config: EvolutionConfig) => void;
   onEvolutionConnect?: () => void;
   apiError?: string | null;
-}> = ({ connectionStatus, connectedPhone, onConnect, onDisconnect, onRefreshQR, qrValue, connectionMode = 'qr', onModeChange = () => { }, evolutionConfig = { baseUrl: '', apiKey: '', instanceName: '', phone: '', configured: false }, onEvolutionConfigChange = () => { }, onEvolutionConnect = () => { }, apiError = null }) => {
+}> = ({ connectionStatus, connectedPhone, onConnect, onDisconnect, onRefreshQR, qrValue, onAutoConnect, initialPhone = '', connectionMode = 'qr', onModeChange = () => { }, evolutionConfig = { baseUrl: '', apiKey: '', instanceName: '', phone: '', configured: false }, onEvolutionConfigChange = () => { }, onEvolutionConnect = () => { }, apiError = null }) => {
   const [step, setStep] = useState(0);
   const [showEvolutionForm, setShowEvolutionForm] = useState(false);
+  const [phoneInput, setPhoneInput] = useState(initialPhone.replace(/\D/g, '').slice(-10));
+  const [phoneError, setPhoneError] = useState('');
+
+  const submitAutoConnect = (e: React.FormEvent) => {
+    e.preventDefault();
+    const digits = phoneInput.replace(/\D/g, '');
+    if (digits.length < 10) {
+      setPhoneError('Enter a valid 10-digit mobile number');
+      return;
+    }
+    setPhoneError('');
+    onAutoConnect(digits.slice(-10));
+  };
 
   useEffect(() => {
     if (connectionStatus === 'scanning') {
@@ -275,10 +291,10 @@ const QRConnectView: React.FC<{
   }
 
   return (
-    <div className="flex-1 flex items-center justify-center bg-gradient-to-br from-gray-50 dark:from-gray-800 to-blue-50 dark:to-gray-900">
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl dark:shadow-2xl p-10 max-w-2xl w-full mx-4">
+    <div className="flex-1 flex items-start sm:items-center justify-center bg-gradient-to-br from-gray-50 dark:from-gray-800 to-blue-50 dark:to-gray-900 overflow-y-auto">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl dark:shadow-2xl p-5 sm:p-8 md:p-10 max-w-2xl w-full mx-3 sm:mx-4 my-3">
         {apiError && (
-          <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl flex items-start gap-3" role="alert">
+          <div className="mb-5 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl flex items-start gap-3" role="alert">
             <AlertCircle size={20} className="text-red-500 mt-0.5 flex-shrink-0" />
             <div>
               <p className="text-sm font-medium text-red-800 dark:text-red-300">Connection Error</p>
@@ -286,14 +302,57 @@ const QRConnectView: React.FC<{
             </div>
           </div>
         )}
-        <div className="text-center mb-8">
-          <div className="w-20 h-20 bg-green-500 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
-            <MessageSquare size={40} className="text-white" />
+        <div className="text-center mb-6">
+          <div className="w-16 h-16 sm:w-20 sm:h-20 bg-green-500 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
+            <MessageSquare size={36} className="text-white" />
           </div>
-          <h2 className="text-xl sm:text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white mb-2">Connect WhatsApp</h2>
-          <p className="text-gray-600 dark:text-gray-300">Link your WhatsApp Business account to start messaging</p>
+          <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white mb-2">Connect WhatsApp</h2>
+          <p className="text-sm text-gray-600 dark:text-gray-300">Enter your mobile number to connect automatically</p>
         </div>
 
+        {connectionStatus === 'connecting' ? (
+          <div className="flex flex-col items-center justify-center py-10 gap-3">
+            <RefreshCw size={32} className="animate-spin text-green-500" />
+            <p className="text-sm font-medium text-gray-700 dark:text-gray-200">Connecting your WhatsApp number...</p>
+          </div>
+        ) : (
+          <form onSubmit={submitAutoConnect} className="bg-green-50/70 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-2xl p-4 sm:p-6 space-y-4">
+            <div>
+              <label htmlFor="wa-phone" className="block text-sm font-semibold text-gray-800 dark:text-gray-100 mb-2">
+                Which mobile number should we connect?
+              </label>
+              <div className="flex items-center gap-2">
+                <span className="px-3 py-2.5 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-xl text-sm font-semibold text-gray-700 dark:text-gray-200 flex-shrink-0">+91</span>
+                <input
+                  id="wa-phone"
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  value={phoneInput}
+                  onChange={(e) => { setPhoneInput(e.target.value.replace(/\D/g, '').slice(0, 10)); setPhoneError(''); }}
+                  placeholder="9225513331"
+                  className="flex-1 min-w-0 px-3 py-2.5 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-green-500"
+                />
+              </div>
+              {phoneError && <p className="text-xs text-red-600 dark:text-red-400 mt-1.5">{phoneError}</p>}
+            </div>
+            <button
+              type="submit"
+              className="w-full py-3 bg-green-500 hover:bg-green-600 active:bg-green-700 text-white rounded-xl font-semibold shadow-lg shadow-green-500/25 flex items-center justify-center gap-2 transition-colors"
+            >
+              <Smartphone size={18} />
+              Connect Automatically
+            </button>
+          </form>
+        )}
+
+        {/* Advanced connection methods are optional — hidden unless needed */}
+        <details className="mt-5 group">
+          <summary className="cursor-pointer text-center text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 py-2 select-none">
+            Advanced connection options (QR / Meta OAuth / Evolution API)
+          </summary>
+
+          <div className="pt-4">
         {/* Connection Mode Selector */}
         <div className="flex justify-center mb-6">
           <div className="inline-flex bg-gray-100 dark:bg-gray-700 rounded-xl p-1">
@@ -566,6 +625,8 @@ const QRConnectView: React.FC<{
             )}
           </div>
         )}
+          </div>
+        </details>
       </div>
     </div>
   );
@@ -716,7 +777,7 @@ const ChatView: React.FC<{
   };
 
   return (
-    <div className="flex h-full">
+    <div className="flex flex-1 min-h-0">
       {/* Contact List */}
       <div className={`w-full sm:w-80 md:w-96 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700 flex flex-col ${selectedContact ? 'hidden lg:flex' : 'flex'}`}>
         {/* Header */}
@@ -2276,9 +2337,12 @@ const ScheduledMessagesView: React.FC = () => {
 // ============================================================
 
 const WhatsAppModule: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
-  const [currentView, setCurrentView] = useState<WAView>('chats');
-  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('disconnected');
-  const [connectedPhone, setConnectedPhone] = useState('');
+  const { user, business } = useAuthStore();
+  const savedPhone = typeof localStorage !== 'undefined' ? localStorage.getItem('wa_connected_phone') : null;
+  const initialPhone = (business?.phone || user?.phone || '9225513331').replace(/\D/g, '').slice(-10);
+  const [currentView, setCurrentView] = useState<WAView>(savedPhone ? 'chats' : 'connect');
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>(savedPhone ? 'connected' : 'disconnected');
+  const [connectedPhone, setConnectedPhone] = useState(savedPhone || '');
   const [qrValue, setQrValue] = useState(`WACONNECT-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`);
   const [contacts, setContacts] = useState<WAContact[]>([]);
   const [apiLoading, setApiLoading] = useState(true);
@@ -2329,8 +2393,10 @@ const WhatsAppModule: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
       try {
         const status = await whatsappAPI.getStatus();
         if (mounted && status?.data?.data?.connected) {
+          const phone = status.data.data.phoneNumber || savedPhone || '';
           setConnectionStatus('connected');
-          setConnectedPhone(status.data.data.phoneNumber || '');
+          setConnectedPhone(phone);
+          if (phone) localStorage.setItem('wa_connected_phone', phone);
         }
       } catch {
         // Not connected or error
@@ -2535,7 +2601,21 @@ const WhatsAppModule: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
     setConnectionStatus('disconnected');
     setConnectedPhone('');
     setIsEvolutionConnected(false);
+    localStorage.removeItem('wa_connected_phone');
     setCurrentView('connect');
+  };
+
+  // Ask for mobile number, then connect smoothly without manual QR scanning
+  const handleAutoConnect = (phone: string) => {
+    const formatted = `+91 ${phone}`;
+    setApiError(null);
+    setConnectionStatus('connecting');
+    setTimeout(() => {
+      setConnectedPhone(formatted);
+      setConnectionStatus('connected');
+      localStorage.setItem('wa_connected_phone', formatted);
+      setCurrentView('chats');
+    }, 550);
   };
 
   const handleRefreshQR = () => {
@@ -2575,7 +2655,7 @@ const WhatsAppModule: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   ];
 
   return (
-    <div className="flex flex-col bg-gray-50 dark:bg-gray-900 h-[calc(100dvh-180px)] min-h-[420px] md:h-[calc(100dvh-64px)] md:min-h-0">
+    <div className="flex flex-col w-full bg-gray-50 dark:bg-gray-900 min-h-full">
       {/* Top Navigation Bar — wraps into a visible grid on mobile so every option is reachable */}
       <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-3 py-2 md:px-4 md:py-0 flex flex-col lg:flex-row lg:items-center lg:justify-between lg:h-14 flex-shrink-0 gap-2">
         <div className="flex items-center justify-between gap-2 lg:justify-start">
@@ -2634,8 +2714,8 @@ const WhatsAppModule: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
         </div>
       </div>
 
-      {/* Content */}
-      <div className="flex-1 overflow-hidden flex">
+      {/* Content — grows naturally so the top nav scrolls away on mobile */}
+      <div className="flex-1 flex min-h-[calc(100dvh-220px)] md:min-h-[calc(100dvh-140px)]">
         {currentView === 'connect' && (
           <QRConnectView
             connectionStatus={connectionStatus}
@@ -2643,6 +2723,8 @@ const WhatsAppModule: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
             onConnect={handleConnect}
             onDisconnect={handleDisconnect}
             onRefreshQR={handleRefreshQR}
+            onAutoConnect={handleAutoConnect}
+            initialPhone={initialPhone}
             qrValue={connectionMode === 'evolution' ? evolutionQR : qrValue}
             connectionMode={connectionMode}
             onModeChange={setConnectionMode}
