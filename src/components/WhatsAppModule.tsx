@@ -2657,7 +2657,7 @@ const WhatsAppModule: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   ];
 
   return (
-    <div className="flex flex-col w-full bg-gray-50 dark:bg-gray-900 min-h-[calc(100dvh+180px)] md:h-[calc(100dvh-64px)] md:min-h-0">
+    <div className="flex flex-col w-full bg-gray-50 dark:bg-gray-900 h-[calc(100dvh-175px)] overflow-y-auto smooth-scroll md:h-[calc(100dvh-64px)] md:min-h-0 md:overflow-hidden">
       {/* Top Navigation Bar — wraps into a visible grid on mobile so every option is reachable */}
       <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-3 py-2 md:px-4 md:py-0 flex flex-col lg:flex-row lg:items-center lg:justify-between lg:h-14 flex-shrink-0 gap-2">
         <div className="flex items-center justify-between gap-2 lg:justify-start">

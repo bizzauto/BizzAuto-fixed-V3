@@ -653,13 +653,11 @@ body {
     user-select: none;
   }
 
-  /* Better touch scrolling on every scrollable element. Scoped only to elements
-     that actually have an overflow-* class — applying to body/html breaks iOS
-     momentum scroll. */
-  .overflow-y-auto, .overflow-auto, .touch-scroll,
-  [class*="overflow-"]:not(html):not(body) {
+  /* Momentum scrolling only on real vertical scroll containers.
+     Do NOT apply overscroll-behavior globally — it traps vertical swipes
+     starting on horizontal chip/filter strips and blocks parent scrolling. */
+  .overflow-y-auto, .overflow-auto, .touch-scroll {
     -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
   }
 }
 
