@@ -279,13 +279,22 @@ const QRConnectView: React.FC<{
             </div>
           </div>
 
-          <button
-            onClick={onDisconnect}
-            className="flex items-center gap-2 px-4 sm:px-5 md:px-6 py-3 bg-red-50 text-red-600 dark:text-red-400 rounded-xl hover:bg-red-100 transition-colors mx-auto font-medium"
-          >
-            <LogOut size={18} />
-            Disconnect WhatsApp
-          </button>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              onClick={onDisconnect}
+              className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 sm:px-5 py-3 bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 rounded-xl hover:bg-blue-100 transition-colors font-medium"
+            >
+              <SettingsIcon size={18} />
+              Change Connection Method
+            </button>
+            <button
+              onClick={onDisconnect}
+              className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 sm:px-5 py-3 bg-red-50 text-red-600 dark:text-red-400 rounded-xl hover:bg-red-100 transition-colors font-medium"
+            >
+              <LogOut size={18} />
+              Disconnect WhatsApp
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -308,7 +317,7 @@ const QRConnectView: React.FC<{
             <MessageSquare size={36} className="text-white" />
           </div>
           <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white mb-2">Connect WhatsApp</h2>
-          <p className="text-sm text-gray-600 dark:text-gray-300">Enter your mobile number to connect automatically</p>
+          <p className="text-sm text-gray-600 dark:text-gray-300">Connect with Meta Official API, Evolution API, or automatically with your number</p>
         </div>
 
         {connectionStatus === 'connecting' ? (
@@ -347,13 +356,10 @@ const QRConnectView: React.FC<{
           </form>
         )}
 
-        {/* Advanced connection methods are optional — hidden unless needed */}
-        <details className="mt-5 group">
-          <summary className="cursor-pointer text-center text-xs font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 py-2 select-none">
-            Advanced connection options (QR / Meta OAuth / Evolution API)
-          </summary>
+        {/* Connection Methods — Meta Official API & Evolution API always visible alongside Evolution */}
+        <div className="mt-6 pt-5 border-t border-gray-200 dark:border-gray-700">
+          <p className="text-center text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-3">Connection Methods</p>
 
-          <div className="pt-4">
         {/* Connection Mode Selector */}
         <div className="flex justify-center mb-6">
           <div className="inline-flex bg-gray-100 dark:bg-gray-700 rounded-xl p-1">
@@ -626,8 +632,7 @@ const QRConnectView: React.FC<{
             )}
           </div>
         )}
-          </div>
-        </details>
+        </div>
       </div>
     </div>
   );
