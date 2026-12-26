@@ -777,7 +777,7 @@ const ChatView: React.FC<{
   };
 
   return (
-    <div className="flex flex-col md:flex-row flex-1 min-h-0">
+    <div className="flex flex-col md:flex-row flex-1 md:min-h-0">
       {/* Contact List */}
       <div className={`w-full md:w-80 lg:w-96 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700 flex flex-col ${selectedContact ? 'hidden lg:flex' : 'flex'}`}>
         {/* Header */}
@@ -2657,7 +2657,7 @@ const WhatsAppModule: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   ];
 
   return (
-    <div className="flex flex-col w-full bg-gray-50 dark:bg-gray-900 min-h-full md:h-[calc(100dvh-64px)] md:min-h-0">
+    <div className="flex flex-col w-full bg-gray-50 dark:bg-gray-900 min-h-[calc(100dvh+100px)] md:h-[calc(100dvh-64px)] md:min-h-0">
       {/* Top Navigation Bar — wraps into a visible grid on mobile so every option is reachable */}
       <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-3 py-2 md:px-4 md:py-0 flex flex-col lg:flex-row lg:items-center lg:justify-between lg:h-14 flex-shrink-0 gap-2">
         <div className="flex items-center justify-between gap-2 lg:justify-start">
@@ -2717,7 +2717,7 @@ const WhatsAppModule: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
       </div>
 
       {/* Content — single natural scroll on mobile, pinned panes on desktop */}
-      <div className="flex-1 flex flex-col md:flex-row min-h-0">
+      <div className="flex-1 flex flex-col md:flex-row md:min-h-0">
         {currentView === 'connect' && (
           <QRConnectView
             connectionStatus={connectionStatus}
