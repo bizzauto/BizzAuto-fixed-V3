@@ -39,6 +39,13 @@ if [ ! -f node_modules/.prisma/client/index.js ]; then
 else
   echo "Prisma client already generated, skipping."
 fi
+
+# Repair any incomplete/failed migration records (P3009) and ensure schema
+# prerequisites (Role.USER enum value, whatsappConnectionMode column) exist.
+# This is idempotent and must never block startup.
+echo "Repairing pending migration state..."
+node scripts/fix-pending-migrations.js 2>&1 || echo "Warning: migration repair failed, continuing..."
+
 timeout 60 npx prisma migrate deploy 2>&1 || echo "Warning: Prisma migrate deploy failed or timed out, continuing..."
 
 echo "Starting server..."

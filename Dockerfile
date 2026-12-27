@@ -35,6 +35,7 @@ RUN npm ci --omit=dev --no-audit --no-fund --fetch-retries=5 --fetch-retry-minti
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/public ./public
 COPY start.sh ./start.sh
+COPY scripts ./scripts
 RUN chmod +x start.sh
 
 RUN mkdir -p uploads logs && chown -R appuser:appgroup uploads logs
