@@ -1,6 +1,6 @@
 ﻿import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Users, UserPlus, Search, Shield,
+  Users, UserPlus, User, Search, Shield,
   Edit3, Trash2, Crown, Ban, CheckCircle, RefreshCw, KeyRound, Copy
 } from 'lucide-react';
 import { teamAPI } from '../lib/api';
@@ -9,6 +9,7 @@ const ROLES = [
   { id: 'OWNER', label: 'Owner', color: 'bg-purple-100 text-purple-700', icon: <Crown size={14} /> },
   { id: 'ADMIN', label: 'Admin', color: 'bg-blue-100 text-blue-700', icon: <Shield size={14} /> },
   { id: 'MEMBER', label: 'Member', color: 'bg-green-100 text-green-700', icon: <Users size={14} /> },
+  { id: 'USER', label: 'User', color: 'bg-teal-100 text-teal-700', icon: <User size={14} /> },
   { id: 'VIEWER', label: 'Viewer', color: 'bg-gray-100 text-gray-700', icon: <Edit3 size={14} /> },
 ];
 

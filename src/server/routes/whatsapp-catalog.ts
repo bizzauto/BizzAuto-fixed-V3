@@ -111,7 +111,7 @@ router.get('/:id', async (req: AuthRequest, res: Response) => {
 
 // ==================== ADD PRODUCT TO CATALOG ====================
 
-router.post('/', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { name, description, price, currency, imageUrl, category, availability, link, productId } = req.body;
 
@@ -143,7 +143,7 @@ router.post('/', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Re
 
 // ==================== UPDATE CATALOG PRODUCT ====================
 
-router.put('/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/:id', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.whatsAppCatalog.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -178,7 +178,7 @@ router.put('/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: 
 
 // ==================== REMOVE FROM CATALOG ====================
 
-router.delete('/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/:id', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.whatsAppCatalog.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -197,7 +197,7 @@ router.delete('/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, re
 
 // ==================== SYNC FROM ECOMMERCE ====================
 
-router.post('/sync-from-ecommerce', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/sync-from-ecommerce', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const businessId = req.user.businessId;
 

@@ -3,6 +3,7 @@ import { Users, Search, Download, MessageSquare, Mail, Phone, Plus, X, Eye, Send
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RT, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import LeadFinderPage from './LeadFinderPage';
 import OutreachCampaignPage from './OutreachCampaignPage';
+import SourceBadge from './WhatsApp/SourceBadge';
 
 const API = import.meta.env.VITE_API_URL || '/api';
 interface Lead { id:string; name:string; phone:string; email?:string; company?:string; source:string; tags:string[]; location?:string; product?:string; supplier?:string; requirement?:string; status:'new'|'contacted'|'qualified'|'won'|'lost'; dealValue?:number; createdAt:string; lastActivity?:string; metadata?:any; }
@@ -434,10 +435,22 @@ export default function LeadGenerationPage(){
         </div>
       </div>
 
+      {/* Quick Source Filter Buttons */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 border border-gray-100 dark:border-gray-700 mb-4">
+        <div className="flex flex-wrap gap-2">
+          <button onClick={() => setFSrc('all')} className={`px-4 py-2 rounded-lg font-medium transition ${fSrc === 'all' ? 'bg-blue-500 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-600'}`}>📊 All Leads ({leads.length})</button>
+          <button onClick={() => setFSrc('facebook_ads')} className={`px-4 py-2 rounded-lg font-medium transition ${fSrc === 'facebook_ads' ? 'bg-blue-500 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-600'}`}>📘 Facebook ({leads.filter(l => l.source === 'facebook_ads').length})</button>
+          <button onClick={() => setFSrc('instagram_ads')} className={`px-4 py-2 rounded-lg font-medium transition ${fSrc === 'instagram_ads' ? 'bg-pink-500 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-600'}`}>📷 Instagram ({leads.filter(l => l.source === 'instagram_ads').length})</button>
+          <button onClick={() => setFSrc('whatsapp')} className={`px-4 py-2 rounded-lg font-medium transition ${fSrc === 'whatsapp' ? 'bg-green-500 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-600'}`}>💚 WhatsApp ({leads.filter(l => l.source === 'whatsapp').length})</button>
+          <button onClick={() => setFSrc('zomato')} className={`px-4 py-2 rounded-lg font-medium transition ${fSrc === 'zomato' ? 'bg-red-500 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-600'}`}>🍔 Zomato ({leads.filter(l => l.source === 'zomato').length})</button>
+          <button onClick={() => setFSrc('indiamart')} className={`px-4 py-2 rounded-lg font-medium transition ${fSrc === 'indiamart' ? 'bg-orange-500 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 hover:bg-gray-300 dark:hover:bg-gray-600'}`}>🏭 IndiaMART ({leads.filter(l => l.source === 'indiamart').length})</button>
+        </div>
+      </div>
+
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 border border-gray-100 dark:border-gray-700">
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18}/><input type="text" placeholder="Search name, phone, location, product, supplier..." value={q} onChange={e=>setQ(e.target.value)} className={inp}/></div>
-          <select value={fSrc} onChange={e=>setFSrc(e.target.value)} className={selc}><option value="all">All Sources</option><option value="indiamart">IndiaMART</option><option value="justdial">JustDial</option><option value="facebook_ads">Facebook Ads</option><option value="instagram_ads">Instagram Ads</option><option value="whatsapp">WhatsApp</option><option value="website">Website</option><option value="referral">Referral</option><option value="manual">Manual</option></select>
+          <select value={fSrc} onChange={e=>setFSrc(e.target.value)} className={selc}><option value="all">All Sources</option><option value="indiamart">IndiaMART</option><option value="justdial">JustDial</option><option value="facebook_ads">Facebook Ads</option><option value="instagram_ads">Instagram Ads</option><option value="whatsapp">WhatsApp</option><option value="zomato">Zomato</option><option value="website">Website</option><option value="referral">Referral</option><option value="manual">Manual</option></select>
           <select value={fSt} onChange={e=>setFSt(e.target.value)} className={selc}><option value="all">All Status</option><option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="won">Won</option><option value="lost">Lost</option></select>
           <select value={`${sort}-${sDir}`} onChange={e=>{const[b,d]=e.target.value.split('-');setSort(b as any);setSDir(d as any);}} className={selc}><option value="date-desc">Newest First</option><option value="date-asc">Oldest First</option><option value="name-asc">Name A-Z</option><option value="name-desc">Name Z-A</option><option value="value-desc">Value High-Low</option><option value="value-asc">Value Low-High</option></select>
         </div>
@@ -466,7 +479,7 @@ export default function LeadGenerationPage(){
               <td className="px-4 py-3">{l.location?<span className="flex items-center gap-1 text-gray-700 dark:text-gray-300"><MapPin size={12} className="text-gray-400"/>{l.location}</span>:<span className="text-gray-400">—</span>}</td>
               <td className="px-4 py-3">{l.product?<span className="flex items-center gap-1 text-gray-700 dark:text-gray-300"><Package size={12} className="text-gray-400"/>{l.product}</span>:<span className="text-gray-400">—</span>}</td>
               <td className="px-4 py-3">{l.supplier?<span className="flex items-center gap-1 text-gray-700 dark:text-gray-300"><Truck size={12} className="text-gray-400"/>{l.supplier}</span>:<span className="text-gray-400">—</span>}</td>
-              <td className="px-4 py-3"><span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium text-white" style={{backgroundColor:SC[l.source]||'#6B7280'}}>{l.source.replace('_',' ')}</span></td>
+              <td className="px-4 py-3"><SourceBadge source={l.source as any} campaignName={l.metadata?.campaignId} size="sm" showCampaign={true}/></td>
               <td className="px-4 py-3"><span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium" style={{backgroundColor:`${STC[l.status]||'#6B7280'}20`,color:STC[l.status]||'#6B7280'}}>{l.status}</span></td>
               <td className="px-4 py-3 font-medium text-gray-900 dark:text-white">{l.dealValue?`₹${l.dealValue.toLocaleString()}`:'—'}</td>
               <td className="px-4 py-3"><div className="flex items-center gap-1">

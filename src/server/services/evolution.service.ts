@@ -2,6 +2,7 @@ import axios from 'axios';
 import crypto from 'crypto';
 import { prisma } from '../db.js';
 import { circuitBreaker } from '../services/circuit-breaker.service.js';
+import { encrypt, decrypt } from '../utils/auth.js';
 
 /**
  * Evolution API Service
@@ -28,9 +29,19 @@ export class EvolutionApiService {
 
     if (integration) {
       const config = integration.config as any;
+      let decryptedApiKey = config.apiKey || '';
+      // Decrypt if stored encrypted (try-catch for backward compatibility with plaintext)
+      try {
+        if (decryptedApiKey && decryptedApiKey.length > 50) {
+          // Likely encrypted, try to decrypt
+          decryptedApiKey = decrypt(decryptedApiKey);
+        }
+      } catch {
+        // Not encrypted, use as-is
+      }
       return {
         baseUrl: config.baseUrl || '',
-        apiKey: config.apiKey || '',
+        apiKey: decryptedApiKey,
         instanceName: config.instanceName || `biz_${businessId.slice(-8)}`,
       };
     }
@@ -109,7 +120,7 @@ export class EvolutionApiService {
           name: 'Evolution API',
           config: {
             baseUrl: options.baseUrl,
-            apiKey: options.apiKey,
+            apiKey: encrypt(options.apiKey),
             instanceName,
             instanceId: response.data.instance?.id || '',
             status: 'created',
@@ -119,7 +130,7 @@ export class EvolutionApiService {
         update: {
           config: {
             baseUrl: options.baseUrl,
-            apiKey: options.apiKey,
+            apiKey: encrypt(options.apiKey),
             instanceName,
             instanceId: response.data.instance?.id || '',
             status: 'created',
@@ -144,14 +155,14 @@ export class EvolutionApiService {
             type: 'evolution_api',
             name: 'Evolution API',
             config: {
-              baseUrl: options.baseUrl, apiKey: options.apiKey,
+              baseUrl: options.baseUrl, apiKey: encrypt(options.apiKey),
               instanceName, instanceId: '', status: 'exists',
             },
             isActive: true,
           },
           update: {
             config: {
-              baseUrl: options.baseUrl, apiKey: options.apiKey,
+              baseUrl: options.baseUrl, apiKey: encrypt(options.apiKey),
               instanceName, instanceId: '', status: 'exists',
             },
             isActive: true,
@@ -813,9 +824,18 @@ try {
     let apiKey = config.apiKey;
     if (!apiKey || apiKey.includes('•')) {
       const existing = await prisma.integration.findFirst({ where: { id: `evo_${businessId}` } });
-      apiKey = (existing?.config as any)?.apiKey || process.env.EVOLUTION_API_KEY || '';
+      let existingKey = (existing?.config as any)?.apiKey || process.env.EVOLUTION_API_KEY || '';
+      // Try to decrypt if encrypted
+      try {
+        if (existingKey && existingKey.length > 50) {
+          existingKey = decrypt(existingKey);
+        }
+      } catch {
+        // Keep as-is if not encrypted
+      }
+      apiKey = existingKey;
     }
-    const savedConfig = { ...config, apiKey, instanceName: config.instanceName || `biz_${businessId.slice(-8)}`, phone: config.phone || '', status: 'disconnected' };
+    const savedConfig = { ...config, apiKey: encrypt(apiKey), instanceName: config.instanceName || `biz_${businessId.slice(-8)}`, phone: config.phone || '', status: 'disconnected' };
     await prisma.integration.upsert({
       where: { id: `evo_${businessId}` },
       create: { id: `evo_${businessId}`, businessId, type: 'evolution_api', name: 'Evolution API', config: savedConfig, isActive: true },

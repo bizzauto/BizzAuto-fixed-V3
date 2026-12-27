@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import type { TypedRequest } from '../middleware/auth.js';
 import { prisma } from '../db.js';
-import { authenticate, requireRole, AuthRequest } from '../middleware/auth.js';
+import { checkLandingPageLimit } from '../middleware/planLimits.js';
 
 const router = Router();
 
@@ -41,7 +41,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
 });
 
 // Create landing page
-router.post('/', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), checkLandingPageLimit, async (req: AuthRequest, res: Response) => {
   try {
     const { name, slug, blocks, content, html, status } = req.body;
     if (!name || !slug) return res.status(400).json({ success: false, error: 'Name and slug are required' });
@@ -59,7 +59,7 @@ router.post('/', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRe
 });
 
 // Update landing page
-router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.landingPage.findFirst({ where: { id: req.params.id, businessId: req.user.businessId } });
     if (!existing) return res.status(404).json({ success: false, error: 'Landing page not found' });
@@ -81,7 +81,7 @@ router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: Auth
 });
 
 // Delete landing page
-router.delete('/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.landingPage.findFirst({ where: { id: req.params.id, businessId: req.user.businessId } });
     if (!existing) return res.status(404).json({ success: false, error: 'Landing page not found' });

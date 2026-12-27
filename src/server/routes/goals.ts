@@ -53,7 +53,7 @@ router.get('/', async (req: AuthRequest, res: Response) => {
  * POST /api/goals
  * Create a new goal.
  */
-router.post('/', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const businessId = req.user?.businessId;
     if (!businessId) {
@@ -103,7 +103,7 @@ router.post('/', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Re
  * PUT /api/goals/:id
  * Update a goal's current progress or details.
  */
-router.put('/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/:id', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const id = qs(req.params.id);
     const businessId = req.user?.businessId;
@@ -152,7 +152,7 @@ router.put('/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: 
  * DELETE /api/goals/:id
  * Delete a goal.
  */
-router.delete('/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/:id', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const id = qs(req.params.id);
     const businessId = req.user?.businessId;

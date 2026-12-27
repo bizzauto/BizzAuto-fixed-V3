@@ -193,6 +193,86 @@ export const requireRole = (...roles: string[]) => {
   };
 };
 
+// Roles that may use the plan's features (WhatsApp, contacts, campaigns, funnels,
+// courses, blogs, automations, ...). USER is the default role for signed-in accounts:
+// full feature access, but no management control over the business or the app.
+const FEATURE_ROLES = ['OWNER', 'ADMIN', 'USER'];
+
+// Plans that allow team management
+const TEAM_MANAGEMENT_PLANS = ['PRO', 'AGENCY', 'ENTERPRISE'];
+
+export const requireFeatureRole = (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  if (!req.user) {
+    return res.status(401).json({
+      success: false,
+      error: 'Authentication required',
+    });
+  }
+
+  if (req.user.role === 'SUPER_ADMIN') {
+    return next();
+  }
+
+  if (!FEATURE_ROLES.includes(req.user.role)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Insufficient permissions',
+    });
+  }
+
+  next();
+};
+
+export const requireTeamManagementPlan = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({
+        success: false,
+        error: 'Authentication required',
+      });
+    }
+
+    // OWNER and SUPER_ADMIN bypass
+    if (req.user.role === 'SUPER_ADMIN' || req.user.role === 'OWNER') {
+      return next();
+    }
+
+    // Check business plan
+    const business = await prisma.business.findUnique({
+      where: { id: req.user.businessId },
+      select: { plan: true },
+    });
+
+    if (!business) {
+      return res.status(404).json({
+        success: false,
+        error: 'Business not found',
+      });
+    }
+
+    if (!TEAM_MANAGEMENT_PLANS.includes(business.plan)) {
+      return res.status(403).json({
+        success: false,
+        error: `Team management is only available on PRO plan and above. Your plan: ${business.plan}. Upgrade to manage team members.`,
+        requiredPlan: 'PRO',
+        currentPlan: business.plan,
+      });
+    }
+
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const requireBusinessOwner = (
   req: AuthRequest,
   res: Response,

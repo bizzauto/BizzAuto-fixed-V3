@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import { prisma } from '../db.js';
-import { authenticate, requireRole, AuthRequest } from '../middleware/auth.js';
+import { checkCourseLimit } from '../middleware/planLimits.js';
 
 const router = Router();
 
@@ -75,7 +75,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
 });
 
 // Create course
-router.post('/', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), checkCourseLimit, async (req: AuthRequest, res: Response) => {
   try {
     const { name, description, thumbnail, price, currency, accessType, dripContent, dripInterval, isActive, isPublished } = req.body;
 
@@ -112,7 +112,7 @@ router.post('/', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRe
 });
 
 // Update course
-router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.course.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -142,7 +142,7 @@ router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: Auth
 });
 
 // Delete course
-router.delete('/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.course.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -164,7 +164,7 @@ router.delete('/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: A
 // ==================== COURSE MODULES ====================
 
 // Add module to course
-router.post('/:id/modules', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/:id/modules', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const course = await prisma.course.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -203,7 +203,7 @@ router.post('/:id/modules', authenticate, requireRole('OWNER', 'ADMIN'), async (
 });
 
 // Update module
-router.put('/modules/:moduleId', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/modules/:moduleId', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.courseModule.findFirst({
       where: { id: req.params.moduleId, course: { businessId: req.user.businessId } },
@@ -228,7 +228,7 @@ router.put('/modules/:moduleId', authenticate, requireRole('OWNER', 'ADMIN'), as
 });
 
 // Delete module
-router.delete('/modules/:moduleId', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/modules/:moduleId', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.courseModule.findFirst({
       where: { id: req.params.moduleId, course: { businessId: req.user.businessId } },
@@ -250,7 +250,7 @@ router.delete('/modules/:moduleId', authenticate, requireRole('OWNER', 'ADMIN'),
 // ==================== COURSE LESSONS ====================
 
 // Add lesson to module
-router.post('/modules/:moduleId/lessons', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/modules/:moduleId/lessons', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existingModule = await prisma.courseModule.findFirst({
       where: { id: req.params.moduleId, course: { businessId: req.user.businessId } },
@@ -298,7 +298,7 @@ router.post('/modules/:moduleId/lessons', authenticate, requireRole('OWNER', 'AD
 });
 
 // Update lesson
-router.put('/lessons/:lessonId', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/lessons/:lessonId', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.courseLesson.findFirst({
       where: { id: req.params.lessonId, module: { course: { businessId: req.user.businessId } } },
@@ -328,7 +328,7 @@ router.put('/lessons/:lessonId', authenticate, requireRole('OWNER', 'ADMIN'), as
 });
 
 // Delete lesson
-router.delete('/lessons/:lessonId', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/lessons/:lessonId', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.courseLesson.findFirst({
       where: { id: req.params.lessonId, module: { course: { businessId: req.user.businessId } } },
@@ -350,7 +350,7 @@ router.delete('/lessons/:lessonId', authenticate, requireRole('OWNER', 'ADMIN'),
 // ==================== ENROLLMENTS ====================
 
 // Enroll contact in course
-router.post('/:id/enroll', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/:id/enroll', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const course = await prisma.course.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -454,7 +454,7 @@ router.get('/:id/enrollments', authenticate, async (req: AuthRequest, res: Respo
 });
 
 // Update enrollment progress
-router.patch('/enrollments/:enrollmentId/progress', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.patch('/enrollments/:enrollmentId/progress', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.courseEnrollment.findFirst({
       where: {

@@ -280,7 +280,7 @@ router.get('/google/callback', async (req: Request, res: Response) => {
           image: picture || null,
           emailVerified: new Date(),
           password: await hashPassword(crypto.randomBytes(32).toString('hex')),
-          role: 'OWNER',
+          role: 'USER',
         },
         include: { business: true },
       }) as any;
@@ -317,7 +317,7 @@ router.get('/google/callback', async (req: Request, res: Response) => {
       token,
       refreshToken,
       userId: user.id,
-      role: user.role || 'OWNER',
+      role: user.role || 'USER',
       name: user.name || '',
       email: user.email || '',
     });
@@ -472,7 +472,7 @@ router.post('/apple', socialAuthLimiter, async (req: Request, res: Response) => 
         appleId,
         name,
         businessId: business.id,
-        role: 'OWNER',
+        role: 'USER',
         emailVerified: new Date(),
         isVerified: true,
       },
@@ -630,7 +630,7 @@ router.post('/google', socialAuthLimiter, async (req: Request, res: Response) =>
         name: name || email.split('@')[0],
         image: picture,
         businessId: business.id,
-        role: 'OWNER',
+        role: 'USER',
         emailVerified: new Date(),
         isVerified: true,
       },
@@ -714,8 +714,8 @@ router.post('/register', registerLimiter, validate(registerSchema), async (req: 
       },
     });
 
-    // First user of a business is always the OWNER
-    const userRole = 'OWNER';
+    // New signups start as regular USER accounts (an OWNER must promote them)
+    const userRole = 'USER';
     const user = await prisma.user.create({
       data: {
         email,
@@ -1130,7 +1130,7 @@ router.put('/role', authenticate, requireRole('SUPER_ADMIN', 'OWNER'), async (re
       return res.status(400).json({ success: false, error: 'userId and role are required' });
     }
 
-    const validRoles = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
+    const validRoles = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'USER'];
     if (!validRoles.includes(role)) {
       return res.status(400).json({ success: false, error: `Invalid role. Must be one of: ${validRoles.join(', ')}` });
     }

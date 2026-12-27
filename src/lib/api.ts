@@ -180,6 +180,10 @@ export const contactsAPI = {
         })
       : apiClient.post('/contacts/import', payload),
   search: (query: string) => apiClient.get('/contacts/search', { params: { q: query } }),
+  getLeadStatsBySource: () => apiClient.get('/contacts/stats/by-source'),
+  getReportsSummary: () => apiClient.get('/contacts/reports/summary'),
+  getReportsTimeline: () => apiClient.get('/contacts/reports/timeline'),
+  getReportsBySource: () => apiClient.get('/contacts/reports/by-source'),
 };
 
 // Leads API

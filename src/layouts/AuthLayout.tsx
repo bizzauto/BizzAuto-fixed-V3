@@ -131,7 +131,7 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
   const showSidebarOverlay = isTablet && sidebarOpen;
   const userName = user?.name || 'Admin User';
   const userEmail = user?.email || 'admin@bizzauto.com';
-  const userRole = user?.role || 'OWNER';
+  const userRole = user?.role || 'USER';
   const businessPlan = business?.plan || 'FREE';
 
   // Close notification dropdown on outside click

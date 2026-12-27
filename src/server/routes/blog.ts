@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import { prisma } from '../db.js';
-import { authenticate, requireRole, AuthRequest } from '../middleware/auth.js';
+import { checkPostLimit } from '../middleware/planLimits.js';
 
 const router = Router();
 
@@ -91,7 +91,7 @@ router.get('/posts/:id', authenticate, async (req: AuthRequest, res: Response) =
 });
 
 // Create post
-router.post('/posts', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/posts', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), checkPostLimit, async (req: AuthRequest, res: Response) => {
   try {
     const {
       title, excerpt, content, featuredImage, author,
@@ -144,7 +144,7 @@ router.post('/posts', authenticate, requireRole('OWNER', 'ADMIN'), async (req: A
 });
 
 // Update post
-router.put('/posts/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/posts/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const postId = req.params.id as string;
 
@@ -202,7 +202,7 @@ router.put('/posts/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req
 });
 
 // Delete post
-router.delete('/posts/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/posts/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const postId = req.params.id as string;
 
@@ -225,7 +225,7 @@ router.delete('/posts/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (
 });
 
 // Toggle publish status
-router.patch('/posts/:id/publish', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.patch('/posts/:id/publish', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const postId = req.params.id as string;
 
@@ -272,7 +272,7 @@ router.get('/categories', authenticate, async (req: AuthRequest, res: Response) 
 });
 
 // Create category
-router.post('/categories', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/categories', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { name, description } = req.body;
 
@@ -306,7 +306,7 @@ router.post('/categories', authenticate, requireRole('OWNER', 'ADMIN'), async (r
 });
 
 // Update category
-router.put('/categories/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/categories/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const categoryIdParam = req.params.id as string;
 
@@ -348,7 +348,7 @@ router.put('/categories/:id', authenticate, requireRole('OWNER', 'ADMIN'), async
 });
 
 // Delete category
-router.delete('/categories/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/categories/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const categoryIdParam = req.params.id as string;
 
@@ -422,7 +422,7 @@ router.get('/posts/:id/comments', authenticate, async (req: AuthRequest, res: Re
 });
 
 // Approve comment
-router.patch('/comments/:id/approve', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.patch('/comments/:id/approve', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const commentId = req.params.id as string;
 
@@ -447,7 +447,7 @@ router.patch('/comments/:id/approve', authenticate, requireRole('OWNER', 'ADMIN'
 });
 
 // Explicitly reject a comment without relying on toggle semantics.
-router.patch('/comments/:id/reject', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.patch('/comments/:id/reject', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const commentId = req.params.id as string;
     const comment = await prisma.blogComment.findFirst({
@@ -471,7 +471,7 @@ router.patch('/comments/:id/reject', authenticate, requireRole('OWNER', 'ADMIN')
 });
 
 // Delete a comment from the current business.
-router.delete('/comments/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/comments/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const commentId = req.params.id as string;
     const comment = await prisma.blogComment.findFirst({

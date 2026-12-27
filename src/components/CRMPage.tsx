@@ -9,6 +9,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../lib/authStore';
 import { contactsAPI, businessAPI, appointmentsAPI, ledgerAPI, dealsAPI, pipelinesAPI, crmInvoicesAPI, goalsAPI } from '../lib/api';
+import SourceBadge from './WhatsApp/SourceBadge';
 import { useToast } from './Toast';
 import PipelineViewEnhanced from './PipelineViewEnhanced';
 import AnimatedCounter from './AnimatedCounter';
@@ -51,6 +52,7 @@ interface Contact {
   tasks?: Task[];
   leadScore?: 'hot' | 'warm' | 'cold';
   source?: string;
+  metadata?: any;
   address?: string;
   website?: string;
   linkedin?: string;
@@ -354,6 +356,9 @@ export default function CRMPage() {
                     <div className="flex-1 min-w-0">
                       <p className="text-sm sm:text-base font-semibold text-white truncate">{contact.name || 'Unknown'}</p>
                       <p className="text-xs text-slate-400 truncate">{contact.company || ''}</p>
+                      <div className="mt-2">
+                        <SourceBadge source={contact.source || 'whatsapp'} campaignName={contact.metadata?.campaignId} size="sm" showCampaign={false}/>
+                      </div>
                     </div>
                     <div className="flex items-center gap-2 text-xs text-slate-400">
                       <span>₹{(contact.dealValue || 0) / 1000}K</span>

@@ -221,7 +221,7 @@ router.get('/stats', authenticate, cacheResponse(30), async (req: AuthRequest, r
 });
 
 // PUT /api/deals/:id/stage - Update deal stage (for drag-and-drop) — OWNER/ADMIN only
-router.put('/:id/stage', authenticate, requireRole('OWNER', 'ADMIN'), validate(updateDealStageSchema), async (req: AuthRequest, res: any) => {
+router.put('/:id/stage', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), validate(updateDealStageSchema), async (req: AuthRequest, res: any) => {
   try {
     const id = qs(req.params.id);
     const { stage, stageId, pipelineId } = req.body;
@@ -281,7 +281,7 @@ router.put('/:id/stage', authenticate, requireRole('OWNER', 'ADMIN'), validate(u
 });
 
 // PUT /api/deals/:id - Update deal value/details — OWNER/ADMIN only
-router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN'), validate(updateDealSchema), async (req: AuthRequest, res: any) => {
+router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), validate(updateDealSchema), async (req: AuthRequest, res: any) => {
   try {
     const id = qs(req.params.id);
     const { dealValue, dealStage, stage, stageId, pipelineId } = req.body;

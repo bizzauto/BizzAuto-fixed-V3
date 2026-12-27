@@ -119,7 +119,7 @@ router.get('/:id', authenticate, async (req: any, res: any) => {
 });
 
 // Create contact (with plan limit check) — OWNER/ADMIN only
-router.post('/', authenticate, requireRole('OWNER', 'ADMIN'), checkContactLimit, validate(createContactSchema), async (req: any, res: any) => {
+router.post('/', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), checkContactLimit, validate(createContactSchema), async (req: any, res: any) => {
   try {
     const { name, phone, email, tags, customFields, pipelineId, stageId } = req.body;
 
@@ -187,7 +187,7 @@ router.post('/', authenticate, requireRole('OWNER', 'ADMIN'), checkContactLimit,
 });
 
 // Update contact — OWNER/ADMIN only
-router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN'), validate(updateContactSchema), async (req: any, res: any) => {
+router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), validate(updateContactSchema), async (req: any, res: any) => {
   try {
     const { name, email, tags, customFields, pipelineId, stageId } = req.body;
 
@@ -232,7 +232,7 @@ router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN'), validate(updateC
 });
 
 // Delete contact — OWNER/ADMIN only
-router.delete('/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: any, res: any) => {
+router.delete('/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: any, res: any) => {
   try {
     const contact = await prisma.contact.findFirst({
       where: {
@@ -274,7 +274,7 @@ router.delete('/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: a
 
 // Import contacts from CSV — OWNER/ADMIN only
 // Uses batch processing (500 per batch) with Prisma createMany for performance
-router.post('/import', authenticate, requireRole('OWNER', 'ADMIN'), checkContactLimit, validate(importContactsSchema), async (req: any, res: any) => {
+router.post('/import', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), checkContactLimit, validate(importContactsSchema), async (req: any, res: any) => {
   try {
     const { contacts: rawContacts } = req.body;
     const businessId = req.user.businessId;
@@ -409,6 +409,166 @@ router.get('/search', authenticate, async (req: any, res: any) => {
       error: 'Failed to search contacts',
       details: error.message,
     });
+  }
+});
+
+// GET /api/contacts/stats/by-source - Get lead breakdown by source
+router.get('/stats/by-source', authenticate, async (req: any, res: any) => {
+  try {
+    const business = await prisma.business.findFirst({
+      where: { users: { some: { userId: req.user.id } } }
+    });
+    
+    if (!business) return res.status(404).json({ error: 'Business not found' });
+
+    const stats = await prisma.contact.groupBy({
+      by: ['source'],
+      where: { businessId: business.id },
+      _count: true
+    });
+
+    const result = {
+      facebook_ads: 0,
+      instagram_ads: 0,
+      whatsapp: 0,
+      zomato: 0,
+      other: 0
+    };
+
+    stats.forEach((stat: any) => {
+      if (stat.source === 'facebook_ads') result.facebook_ads = stat._count;
+      else if (stat.source === 'instagram_ads') result.instagram_ads = stat._count;
+      else if (stat.source === 'whatsapp') result.whatsapp = stat._count;
+      else if (stat.source === 'zomato') result.zomato = stat._count;
+      else result.other = stat._count;
+    });
+
+    res.json({ data: result });
+  } catch (error: any) {
+    console.error('Lead stats error:', error);
+    res.status(500).json({ error: 'Failed to fetch lead statistics' });
+  }
+});
+
+// GET /api/contacts/reports/summary - Overall statistics
+router.get('/reports/summary', authenticate, async (req: any, res: any) => {
+  try {
+    const business = await prisma.business.findFirst({
+      where: { users: { some: { userId: req.user.id } } }
+    });
+    
+    if (!business) return res.status(404).json({ error: 'Business not found' });
+
+    const totalLeads = await prisma.contact.count({ where: { businessId: business.id } });
+    const leads7d = await prisma.contact.count({
+      where: {
+        businessId: business.id,
+        createdAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) }
+      }
+    });
+    const leads30d = await prisma.contact.count({
+      where: {
+        businessId: business.id,
+        createdAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) }
+      }
+    });
+
+    const sourceBreakdown = await prisma.contact.groupBy({
+      by: ['source'],
+      where: { businessId: business.id },
+      _count: true
+    });
+
+    res.json({
+      data: {
+        totalLeads,
+        leads7d,
+        leads30d,
+        sourceBreakdown: sourceBreakdown.map((sb: any) => ({
+          source: sb.source,
+          count: sb._count
+        }))
+      }
+    });
+  } catch (error: any) {
+    console.error('Reports summary error:', error);
+    res.status(500).json({ error: 'Failed to fetch reports summary' });
+  }
+});
+
+// GET /api/contacts/reports/timeline - Leads over time
+router.get('/reports/timeline', authenticate, async (req: any, res: any) => {
+  try {
+    const business = await prisma.business.findFirst({
+      where: { users: { some: { userId: req.user.id } } }
+    });
+    
+    if (!business) return res.status(404).json({ error: 'Business not found' });
+
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const leads = await prisma.contact.findMany({
+      where: {
+        businessId: business.id,
+        createdAt: { gte: thirtyDaysAgo }
+      },
+      select: { createdAt: true, source: true }
+    });
+
+    const timeline: Record<string, Record<string, number>> = {};
+    leads.forEach((lead: any) => {
+      const date = lead.createdAt.toISOString().split('T')[0];
+      if (!timeline[date]) {
+        timeline[date] = { facebook_ads: 0, instagram_ads: 0, whatsapp: 0, zomato: 0, other: 0 };
+      }
+      const source = lead.source === 'facebook_ads' || lead.source === 'instagram_ads' || 
+                    lead.source === 'whatsapp' || lead.source === 'zomato' 
+                    ? lead.source 
+                    : 'other';
+      timeline[date][source]++;
+    });
+
+    const data = Object.entries(timeline).map(([date, sources]) => ({
+      date,
+      ...sources
+    }));
+
+    res.json({ data });
+  } catch (error: any) {
+    console.error('Reports timeline error:', error);
+    res.status(500).json({ error: 'Failed to fetch timeline data' });
+  }
+});
+
+// GET /api/contacts/reports/by-source - Detailed source breakdown
+router.get('/reports/by-source', authenticate, async (req: any, res: any) => {
+  try {
+    const business = await prisma.business.findFirst({
+      where: { users: { some: { userId: req.user.id } } }
+    });
+    
+    if (!business) return res.status(404).json({ error: 'Business not found' });
+
+    const sources = ['facebook_ads', 'instagram_ads', 'whatsapp', 'zomato'];
+    const sourceData = await Promise.all(
+      sources.map(async source => {
+        const count = await prisma.contact.count({
+          where: { businessId: business.id, source }
+        });
+        const count7d = await prisma.contact.count({
+          where: {
+            businessId: business.id,
+            source,
+            createdAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) }
+          }
+        });
+        return { source, total: count, last7days: count7d };
+      })
+    );
+
+    res.json({ data: sourceData });
+  } catch (error: any) {
+    console.error('Reports by source error:', error);
+    res.status(500).json({ error: 'Failed to fetch source breakdown' });
   }
 });
 

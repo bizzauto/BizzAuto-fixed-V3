@@ -130,7 +130,7 @@ router.get('/templates/:id', authenticate, async (req: AuthRequest, res: Respons
  * POST /api/email/templates
  * Create email template
  */
-router.post('/templates', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/templates', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { name, subject, htmlContent, textContent, category, variables } = req.body;
 
@@ -160,7 +160,7 @@ router.post('/templates', authenticate, requireRole('OWNER', 'ADMIN'), async (re
  * PUT /api/email/templates/:id
  * Update email template
  */
-router.put('/templates/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/templates/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.emailTemplate.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -182,7 +182,7 @@ router.put('/templates/:id', authenticate, requireRole('OWNER', 'ADMIN'), async 
  * DELETE /api/email/templates/:id
  * Delete email template
  */
-router.delete('/templates/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/templates/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.emailTemplate.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -220,7 +220,7 @@ router.get('/drips', authenticate, async (req: AuthRequest, res: Response) => {
  * POST /api/email/drips
  * Create drip campaign
  */
-router.post('/drips', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/drips', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { name, trigger, steps } = req.body;
 
@@ -247,7 +247,7 @@ router.post('/drips', authenticate, requireRole('OWNER', 'ADMIN'), async (req: A
  * PUT /api/email/drips/:id
  * Update drip campaign
  */
-router.put('/drips/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/drips/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.dripCampaign.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -269,7 +269,7 @@ router.put('/drips/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req
  * PATCH /api/email/drips/:id/toggle
  * Toggle drip campaign active status
  */
-router.patch('/drips/:id/toggle', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.patch('/drips/:id/toggle', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.dripCampaign.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -290,7 +290,7 @@ router.patch('/drips/:id/toggle', authenticate, requireRole('OWNER', 'ADMIN'), a
  * DELETE /api/email/drips/:id
  * Delete drip campaign
  */
-router.delete('/drips/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/drips/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.dripCampaign.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -328,7 +328,7 @@ router.get('/lists', authenticate, async (req: AuthRequest, res: Response) => {
  * POST /api/email/lists
  * Create subscriber list
  */
-router.post('/lists', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/lists', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { name, description } = req.body;
 
@@ -354,7 +354,7 @@ router.post('/lists', authenticate, requireRole('OWNER', 'ADMIN'), async (req: A
  * DELETE /api/email/lists/:id
  * Delete subscriber list
  */
-router.delete('/lists/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/lists/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.emailList.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },

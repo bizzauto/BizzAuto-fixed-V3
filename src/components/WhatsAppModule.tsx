@@ -16,6 +16,8 @@ import { useAuthStore } from '../lib/authStore';
 import ClaudeWhatsAppSettings from './ClaudeWhatsAppSettings';
 import UnofficialWhatsAppSettings from './UnofficialWhatsAppSettings';
 import MobileContactsPicker, { MobileContact } from './MobileContactsPicker';
+import ConnectionModeSelector from './WhatsApp/ConnectionModeSelector';
+import UnofficialGatewaySetup from './WhatsApp/UnofficialGatewaySetup';
 
 // ============================================================
 // TYPES
@@ -74,9 +76,9 @@ interface AutoReplyRule {
   matchType: 'exact' | 'contains' | 'startsWith';
 }
 
-type WAView = 'connect' | 'chats' | 'broadcast' | 'templates' | 'campaigns' | 'scheduled' | 'settings' | 'chatbot' | 'claude' | 'unofficial';
+type WAView = 'connect' | 'chats' | 'broadcast' | 'templates' | 'campaigns' | 'scheduled' | 'settings' | 'chatbot' | 'claude' | 'unofficial' | 'connection-mode';
 type ConnectionStatus = 'disconnected' | 'scanning' | 'connecting' | 'connected';
-type ConnectionMode = 'meta' | 'evolution';
+type ConnectionMode = 'meta' | 'evolution' | 'unofficial';
 
 interface EvolutionConfig {
   baseUrl: string;
@@ -207,12 +209,41 @@ const QRConnectView: React.FC<{
   evolutionConfig?: EvolutionConfig;
   onEvolutionConfigChange?: (config: EvolutionConfig) => void;
   onEvolutionConnect?: () => void;
+  onConnectManual?: (data: { wabaId?: string; phoneNumberId: string; accessToken: string; webhookSecret?: string }) => Promise<void>;
   apiError?: string | null;
-}> = ({ connectionStatus, connectedPhone, onConnect, onDisconnect, onRefreshQR, qrValue, onAutoConnect, initialPhone = '', connectionMode = 'qr', onModeChange = () => { }, evolutionConfig = { baseUrl: '', apiKey: '', instanceName: '', phone: '', configured: false }, onEvolutionConfigChange = () => { }, onEvolutionConnect = () => { }, apiError = null }) => {
+}> = ({ connectionStatus, connectedPhone, onConnect, onDisconnect, onRefreshQR, qrValue, onAutoConnect, initialPhone = '', connectionMode = 'qr', onModeChange = () => { }, evolutionConfig = { baseUrl: '', apiKey: '', instanceName: '', phone: '', configured: false }, onEvolutionConfigChange = () => { }, onEvolutionConnect = () => { }, onConnectManual = async () => { }, apiError = null }) => {
   const [step, setStep] = useState(0);
   const [showEvolutionForm, setShowEvolutionForm] = useState(false);
+  const [showManualForm, setShowManualForm] = useState(false);
+  const [manualWabaId, setManualWabaId] = useState('');
+  const [manualPhoneNumberId, setManualPhoneNumberId] = useState('');
+  const [manualAccessToken, setManualAccessToken] = useState('');
+  const [manualWebhookSecret, setManualWebhookSecret] = useState('');
+  const [manualError, setManualError] = useState('');
+  const [manualSaving, setManualSaving] = useState(false);
   const [phoneInput, setPhoneInput] = useState(initialPhone.replace(/\D/g, '').slice(-10));
   const [phoneError, setPhoneError] = useState('');
+
+  const submitManualConnect = async () => {
+    if (!manualPhoneNumberId.trim() || !manualAccessToken.trim()) {
+      setManualError('Phone Number ID and Access Token are required');
+      return;
+    }
+    setManualError('');
+    setManualSaving(true);
+    try {
+      await onConnectManual({
+        wabaId: manualWabaId.trim() || undefined,
+        phoneNumberId: manualPhoneNumberId.trim(),
+        accessToken: manualAccessToken.trim(),
+        webhookSecret: manualWebhookSecret.trim() || undefined,
+      });
+    } catch (err: any) {
+      setManualError(err?.response?.data?.error || err?.message || 'Failed to connect with credentials');
+    } finally {
+      setManualSaving(false);
+    }
+  };
 
   const submitAutoConnect = (e: React.FormEvent) => {
     e.preventDefault();
@@ -362,7 +393,7 @@ const QRConnectView: React.FC<{
 
         {/* Connection Mode Selector */}
         <div className="flex justify-center mb-6">
-          <div className="inline-flex bg-gray-100 dark:bg-gray-700 rounded-xl p-1">
+          <div className="inline-flex bg-gray-100 dark:bg-gray-700 rounded-xl p-1 flex-wrap justify-center gap-1">
             <button
               onClick={() => onModeChange('meta')}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${connectionMode === 'meta' ? 'bg-white dark:bg-gray-600 shadow-sm text-green-700 dark:text-green-300' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
@@ -378,6 +409,14 @@ const QRConnectView: React.FC<{
             >
               <Zap size={16} />
               Evolution API
+            </button>
+            <button
+              onClick={() => onModeChange('unofficial')}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${connectionMode === 'unofficial' ? 'bg-white dark:bg-gray-600 shadow-sm text-blue-700 dark:text-blue-300' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+                }`}
+            >
+              <Server size={16} />
+              Unofficial Gateway
             </button>
           </div>
         </div>
@@ -630,6 +669,64 @@ const QRConnectView: React.FC<{
                 </div>
               </div>
             )}
+          </div>
+        )}
+        {connectionMode === 'unofficial' && (
+          <div className="space-y-6">
+            <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl p-6">
+              <div className="flex items-start gap-4">
+                <div className="w-12 h-12 bg-blue-500 rounded-full flex items-center justify-center flex-shrink-0">
+                  <Server size={24} className="text-white" />
+                </div>
+                <div className="flex-1">
+                  <h3 className="text-lg font-semibold text-blue-900 dark:text-blue-300 mb-2">Unofficial WhatsApp Gateway</h3>
+                  <p className="text-sm text-blue-800 dark:text-blue-400 mb-4">
+                    Connect via third-party WhatsApp API providers like WPPConnect, SMS Gate Hub, or Venom. These don't require Meta business approval but use unofficial APIs.
+                  </p>
+                  <div className="bg-blue-100 dark:bg-blue-900/40 border border-blue-300 dark:border-blue-700 rounded-lg p-3 mb-4">
+                    <p className="text-xs font-semibold text-blue-900 dark:text-blue-300 uppercase mb-1">⚠️ Important</p>
+                    <p className="text-xs text-blue-800 dark:text-blue-400">
+                      Unofficial gateways violate WhatsApp ToS. Your account may be banned. Use only for testing or low-risk scenarios.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-gray-900 dark:text-white mb-4">Select Gateway Provider</label>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                {[
+                  { id: 'wppconnect', label: 'WPPConnect', desc: 'Node.js' },
+                  { id: 'smsgatehub', label: 'SMS Gate Hub', desc: 'Web API' },
+                  { id: 'venom', label: 'Venom', desc: 'Open Source' },
+                  { id: 'baileys', label: 'Baileys', desc: 'Node.js' },
+                ].map(provider => (
+                  <button
+                    key={provider.id}
+                    onClick={() => { /* Handle provider selection */ }}
+                    className="p-3 border-2 border-gray-200 dark:border-gray-700 rounded-lg hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-all text-center"
+                  >
+                    <p className="text-sm font-semibold text-gray-900 dark:text-white">{provider.label}</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">{provider.desc}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-4">
+              <p className="text-sm text-amber-800 dark:text-amber-300">
+                <strong>Documentation:</strong> Visit the provider's documentation to set up the gateway server and get connection details (Base URL, API Key, Session).
+              </p>
+            </div>
+
+            <button
+              onClick={() => { /* Handle connect to gateway */ }}
+              className="w-full px-4 sm:px-5 md:px-6 py-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors font-semibold shadow-lg shadow-blue-500/30 flex items-center justify-center gap-2"
+            >
+              <Link2 size={20} />
+              Connect to Gateway
+            </button>
           </div>
         )}
         </div>
@@ -2447,13 +2544,19 @@ const WhatsAppModule: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
     const checkStatus = async () => {
       try {
         const status = await whatsappAPI.getStatus();
-        // Only treat as fully connected when a phone number is known;
-        // otherwise show the number prompt so the user can connect smoothly.
-        if (mounted && status?.data?.data?.connected && status.data.data.phoneNumber) {
-          const phone = status.data.data.phoneNumber;
+        const statusData = status?.data?.data;
+        if (mounted && statusData?.connected && (statusData.phoneNumber || statusData.phoneNumberId)) {
+          const phone = statusData.phoneNumber || statusData.phoneNumberId || '';
           setConnectionStatus('connected');
           setConnectedPhone(phone);
           localStorage.setItem('wa_connected_phone', phone);
+          if (statusData.channel === 'evolution') {
+            setConnectionMode('evolution');
+          } else if (statusData.channel === 'unofficial') {
+            setConnectionMode('unofficial');
+          } else if (statusData.channel === 'meta') {
+            setConnectionMode('meta');
+          }
         }
       } catch {
         // Not connected or error
@@ -2730,7 +2833,7 @@ const WhatsAppModule: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
                 <div className={`w-2 h-2 rounded-full flex-shrink-0 ${connectionStatus === 'connected' ? 'bg-green-500' : 'bg-red-500'}`} />
                 <span className={`text-xs truncate ${connectionStatus === 'connected' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                   {connectionStatus === 'connected'
-                    ? `Connected${connectionMode === 'evolution' ? ' (Evolution)' : ''} ${connectedPhone}`
+                    ? `Connected${connectionMode === 'evolution' ? ' (Evolution)' : connectionMode === 'unofficial' ? ' (Unofficial)' : ''} ${connectedPhone}`
                     : `Disconnected${apiLoading ? ' - Loading...' : ''}`}
                 </span>
               </div>

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import crypto from 'crypto';
 import { prisma } from '../db.js';
-import { authenticate, requireRole } from '../middleware/auth.js';
+import { authenticate, requireRole, requireTeamManagementPlan } from '../middleware/auth.js';
 import { checkUserLimit } from '../middleware/planLimits.js';
 import { hashPassword } from '../utils/auth.js';
 import { revokeAllUserTokens } from '../services/token-blacklist.service.js';
@@ -143,7 +143,7 @@ router.get('/members', async (req: any, res: any) => {
 
 // ==================== INVITE USER (with plan limit check) ====================
 
-router.post('/invite', requireRole('OWNER', 'ADMIN'), checkUserLimit, async (req: any, res: any) => {
+router.post('/invite', requireTeamManagementPlan, checkUserLimit, async (req: any, res: any) => {
   try {
     const { email, name, role, phone } = req.body;
 
@@ -214,14 +214,14 @@ router.post('/invite', requireRole('OWNER', 'ADMIN'), checkUserLimit, async (req
 
 // ==================== CHANGE USER ROLE ====================
 
-router.put('/:id/role', requireRole('OWNER', 'ADMIN'), async (req: any, res: any) => {
+router.put('/:id/role', requireTeamManagementPlan, async (req: any, res: any) => {
   try {
     const { role } = req.body;
 
-    if (!role || !['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'].includes(role)) {
+    if (!role || !['OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'USER'].includes(role)) {
       return res.status(400).json({
         success: false,
-        error: 'Invalid role. Must be one of: OWNER, ADMIN, MEMBER, VIEWER',
+        error: 'Invalid role. Must be one of: OWNER, ADMIN, MEMBER, VIEWER, USER',
       });
     }
 
@@ -276,7 +276,7 @@ router.put('/:id/role', requireRole('OWNER', 'ADMIN'), async (req: any, res: any
 
 // ==================== REMOVE USER ====================
 
-router.delete('/:id', requireRole('OWNER', 'ADMIN'), async (req: any, res: any) => {
+router.delete('/:id', requireTeamManagementPlan, async (req: any, res: any) => {
   try {
     const user = await prisma.user.findFirst({
       where: {
@@ -336,7 +336,7 @@ router.delete('/:id', requireRole('OWNER', 'ADMIN'), async (req: any, res: any) 
 });
 
 // Update team member (alias for frontend compatibility)
-router.put('/members/:id', requireRole('OWNER', 'ADMIN'), async (req: any, res: any) => {
+router.put('/members/:id', requireTeamManagementPlan, async (req: any, res: any) => {
   try {
     const { name, phone, role, isActive } = req.body;
 
@@ -396,7 +396,7 @@ router.put('/members/:id', requireRole('OWNER', 'ADMIN'), async (req: any, res: 
 });
 
 // Remove team member (alias for frontend compatibility)
-router.delete('/members/:id', requireRole('OWNER', 'ADMIN'), async (req: any, res: any) => {
+router.delete('/members/:id', requireTeamManagementPlan, async (req: any, res: any) => {
   try {
     const user = await prisma.user.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -436,7 +436,7 @@ router.delete('/members/:id', requireRole('OWNER', 'ADMIN'), async (req: any, re
 
 // ==================== RESET PASSWORD ====================
 
-router.post('/:id/reset-password', requireRole('OWNER', 'ADMIN'), async (req: any, res: any) => {
+router.post('/:id/reset-password', requireTeamManagementPlan, async (req: any, res: any) => {
   try {
     // SUPER_ADMIN can reset any user's password; OWNER/ADMIN are scoped to their business
     const scope = req.user.role === 'SUPER_ADMIN'
@@ -480,7 +480,7 @@ router.post('/:id/reset-password', requireRole('OWNER', 'ADMIN'), async (req: an
 
 // ==================== TRANSFER OWNERSHIP ====================
 
-router.post('/transfer-ownership', requireRole('OWNER'), async (req: any, res: any) => {
+router.post('/transfer-ownership', requireTeamManagementPlan, async (req: any, res: any) => {
   try {
     const { newOwnerId } = req.body;
 
@@ -662,7 +662,7 @@ router.get('/api-keys', async (req: any, res: any) => {
 });
 
 // Create API key
-router.post('/api-keys', requireRole('OWNER', 'ADMIN'), async (req: any, res: any) => {
+router.post('/api-keys', requireTeamManagementPlan, async (req: any, res: any) => {
   try {
     const { name, permissions, expiresIn } = req.body;
 
@@ -708,7 +708,7 @@ router.post('/api-keys', requireRole('OWNER', 'ADMIN'), async (req: any, res: an
 });
 
 // Revoke API key
-router.delete('/api-keys/:id', requireRole('OWNER', 'ADMIN'), async (req: any, res: any) => {
+router.delete('/api-keys/:id', requireTeamManagementPlan, async (req: any, res: any) => {
   try {
     await prisma.apiKey.delete({
       where: {

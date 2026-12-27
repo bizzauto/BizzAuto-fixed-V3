@@ -83,7 +83,7 @@ router.get('/ledger', authenticate, async (req: AuthRequest, res: any) => {
 });
 
 // GET /api/data-export/full — Full business data export (JSON)
-router.get('/full', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: any) => {
+router.get('/full', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: any) => {
   try {
     const businessId = req.user.businessId;
 

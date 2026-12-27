@@ -2,7 +2,7 @@
 import { Router, Request, Response } from 'express';
 import type { TypedRequest } from '../middleware/auth.js';
 import { prisma } from '../db.js';
-import { authenticate, requireBusinessOwner, AuthRequest } from '../middleware/auth.js';
+import { authenticate, requireFeatureRole, AuthRequest } from '../middleware/auth.js';
 import { checkMessageLimit } from '../middleware/planLimits.js';
 import { WhatsAppSendRouter } from '../services/whatsapp-send-router.service.js';
 import { WhatsAppService } from '../services/whatsapp.service.js';
@@ -595,7 +595,7 @@ router.post('/send/template', authenticate, checkMessageLimit, async (req: AuthR
 });
 
 // Connect WhatsApp (Embedded Signup URL)
-router.post('/connect', authenticate, requireBusinessOwner, async (req: AuthRequest, res: Response) => {
+router.post('/connect', authenticate, requireFeatureRole, async (req: AuthRequest, res: Response) => {
   try {
     const business = await prisma.business.findUnique({
       where: { id: req.user.businessId },
@@ -782,7 +782,7 @@ router.get('/callback', async (req: TypedRequest, res: Response) => {
 });
 
 // Manual connect - Enter credentials directly (for testing or if Embedded Signup fails)
-router.post('/connect-manual', authenticate, requireBusinessOwner, async (req: AuthRequest, res: Response) => {
+router.post('/connect-manual', authenticate, requireFeatureRole, async (req: AuthRequest, res: Response) => {
   try {
     const { wabaId, phoneNumberId, accessToken, webhookSecret } = req.body;
 
@@ -1246,7 +1246,7 @@ router.post('/send/image', authenticate, async (req: AuthRequest, res: Response)
 });
 
 // Create template
-router.post('/templates', authenticate, requireBusinessOwner, async (req: AuthRequest, res: Response) => {
+router.post('/templates', authenticate, requireFeatureRole, async (req: AuthRequest, res: Response) => {
   try {
     const { name, category, language, components } = req.body;
 
@@ -1301,7 +1301,7 @@ router.post('/templates', authenticate, requireBusinessOwner, async (req: AuthRe
 });
 
 // Delete template
-router.delete('/templates/:id', authenticate, requireBusinessOwner, async (req: AuthRequest, res: Response) => {
+router.delete('/templates/:id', authenticate, requireFeatureRole, async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
 
@@ -1366,7 +1366,7 @@ router.get('/auto-replies', authenticate, async (req: AuthRequest, res: Response
 });
 
 // Create auto-reply
-router.post('/auto-replies', authenticate, requireBusinessOwner, async (req: AuthRequest, res: Response) => {
+router.post('/auto-replies', authenticate, requireFeatureRole, async (req: AuthRequest, res: Response) => {
   try {
     const { keyword, response, isActive = true } = req.body;
 
@@ -1401,7 +1401,7 @@ router.post('/auto-replies', authenticate, requireBusinessOwner, async (req: Aut
 });
 
 // Update auto-reply
-router.put('/auto-replies/:id', authenticate, requireBusinessOwner, async (req: AuthRequest, res: Response) => {
+router.put('/auto-replies/:id', authenticate, requireFeatureRole, async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
     const { keyword, response, isActive } = req.body;
@@ -1444,7 +1444,7 @@ router.put('/auto-replies/:id', authenticate, requireBusinessOwner, async (req: 
 });
 
 // Delete auto-reply
-router.delete('/auto-replies/:id', authenticate, requireBusinessOwner, async (req: AuthRequest, res: Response) => {
+router.delete('/auto-replies/:id', authenticate, requireFeatureRole, async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
 
@@ -1488,7 +1488,7 @@ function randomInRange(min: number, max: number): number {
 }
 
 // Send broadcast
-router.post('/broadcast', authenticate, requireBusinessOwner, async (req: AuthRequest, res: Response) => {
+router.post('/broadcast', authenticate, requireFeatureRole, async (req: AuthRequest, res: Response) => {
   try {
     const { templateName, languageCode = 'en', components, contactIds, drip } = req.body;
 
@@ -1669,28 +1669,30 @@ router.get('/contacts', authenticate, async (req: AuthRequest, res: Response) =>
   }
 });
 
-// Get WhatsApp status (Meta or Evolution)
+// Get WhatsApp status (Meta or Evolution) - UPDATED with connectionMode
 router.get('/status', authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const [business, channelInfo] = await Promise.all([
-      prisma.business.findUnique({
-        where: { id: req.user.businessId },
-        select: {
-          waPhoneNumberId: true,
-          waAccessToken: true,
-        },
-      }),
-      WhatsAppSendRouter.getChannelInfo(req.user.businessId),
-    ]);
+    const business = await prisma.business.findUnique({
+      where: { id: req.user.businessId },
+      select: {
+        whatsappConnectionMode: true,
+        waPhoneNumberId: true,
+        waAccessToken: true,
+      },
+    });
+
+    const channelInfo = await WhatsAppSendRouter.getChannelInfo(req.user.businessId);
 
     res.json({
       success: true,
       data: {
+        activeMode: business?.whatsappConnectionMode || 'meta',
         connected: channelInfo.channel !== null,
         channel: channelInfo.channel,
         reason: channelInfo.reason,
         metaConfigured: channelInfo.metaConfigured,
         evolutionConfigured: channelInfo.evolutionConfigured,
+        unofficialConfigured: channelInfo.unofficialConfigured,
         phoneNumberId: business?.waPhoneNumberId || null,
       },
     });
@@ -1704,8 +1706,42 @@ router.get('/status', authenticate, async (req: AuthRequest, res: Response) => {
   }
 });
 
+// Set active WhatsApp connection mode
+router.post('/connection-mode', authenticate, requireFeatureRole, async (req: AuthRequest, res: Response) => {
+  try {
+    const { mode } = req.body;
+    
+    if (!['meta', 'evolution', 'unofficial'].includes(mode)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid mode. Must be "meta", "evolution", or "unofficial"',
+      });
+    }
+
+    await prisma.business.update({
+      where: { id: req.user.businessId },
+      data: { whatsappConnectionMode: mode },
+    });
+
+    WhatsAppSendRouter.clearCache(req.user.businessId);
+
+    res.json({
+      success: true,
+      message: `WhatsApp connection mode set to ${mode}`,
+      activeMode: mode,
+    });
+  } catch (error: any) {
+    console.error('Set connection mode error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to set connection mode',
+      details: error.message,
+    });
+  }
+});
+
 // Disconnect WhatsApp
-router.post('/disconnect', authenticate, requireBusinessOwner, async (req: AuthRequest, res: Response) => {
+router.post('/disconnect', authenticate, requireFeatureRole, async (req: AuthRequest, res: Response) => {
   try {
     await prisma.business.update({
       where: { id: req.user.businessId },

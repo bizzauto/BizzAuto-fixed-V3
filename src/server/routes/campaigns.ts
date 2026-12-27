@@ -95,7 +95,7 @@ router.get('/:id', authenticate, async (req: any, res: any) => {
 });
 
 // Create campaign — OWNER/ADMIN only
-router.post('/', authenticate, requireRole('OWNER', 'ADMIN'), validate(createCampaignSchema), async (req: any, res: any) => {
+router.post('/', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), validate(createCampaignSchema), async (req: any, res: any) => {
   try {
     const {
       name,
@@ -147,7 +147,7 @@ router.post('/', authenticate, requireRole('OWNER', 'ADMIN'), validate(createCam
 });
 
 // Update campaign — OWNER/ADMIN only
-router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN'), validate(updateCampaignSchema), async (req: any, res: any) => {
+router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), validate(updateCampaignSchema), async (req: any, res: any) => {
   try {
     const campaign = await prisma.campaign.findFirst({
       where: {
@@ -199,7 +199,7 @@ router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN'), validate(updateC
 });
 
 // Delete campaign — OWNER/ADMIN only
-router.delete('/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: any, res: any) => {
+router.delete('/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: any, res: any) => {
   try {
     const campaign = await prisma.campaign.findFirst({
       where: {
@@ -241,7 +241,7 @@ router.delete('/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: a
 });
 
 // Start campaign — OWNER/ADMIN only
-router.post('/:id/start', authenticate, requireRole('OWNER', 'ADMIN'), async (req: any, res: any) => {
+router.post('/:id/start', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: any, res: any) => {
   try {
     const campaign = await prisma.campaign.findFirst({
       where: {
@@ -373,7 +373,7 @@ router.post('/:id/start', authenticate, requireRole('OWNER', 'ADMIN'), async (re
 });
 
 // Pause campaign — OWNER/ADMIN only
-router.post('/:id/pause', authenticate, requireRole('OWNER', 'ADMIN'), async (req: any, res: any) => {
+router.post('/:id/pause', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: any, res: any) => {
   try {
     const campaign = await prisma.campaign.findFirst({
       where: {
@@ -409,7 +409,7 @@ router.post('/:id/pause', authenticate, requireRole('OWNER', 'ADMIN'), async (re
 });
 
 // Send campaign (alias for start, for frontend parity) — OWNER/ADMIN only
-router.post('/:id/send', authenticate, requireRole('OWNER', 'ADMIN'), async (req: any, res: any) => {
+router.post('/:id/send', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: any, res: any) => {
   try {
     const campaign = await prisma.campaign.findFirst({
       where: {
@@ -511,7 +511,7 @@ router.post('/:id/send', authenticate, requireRole('OWNER', 'ADMIN'), async (req
 });
 
 // Schedule campaign — OWNER/ADMIN only
-router.post('/:id/schedule', authenticate, requireRole('OWNER', 'ADMIN'), validate(scheduleCampaignSchema), async (req: any, res: any) => {
+router.post('/:id/schedule', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), validate(scheduleCampaignSchema), async (req: any, res: any) => {
   try {
     const { scheduledAt } = req.body;
 

@@ -30,7 +30,7 @@ router.get('/', async (req: AuthRequest, res: Response) => {
   }
 });
 
-router.post('/', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { name, type, content, html, clientName, clientPhone, clientEmail, amount, contactId } = req.body;
     const docNumber = `DOC-${Date.now().toString(36).toUpperCase()}`;
@@ -54,7 +54,7 @@ router.post('/', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Re
   }
 });
 
-router.put('/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/:id', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { name, type, content, html, status, clientName, clientPhone, clientEmail, amount } = req.body;
     const document = await prisma.document.update({
@@ -81,7 +81,7 @@ router.get('/templates', async (req: AuthRequest, res: Response) => {
   }
 });
 
-router.post('/templates', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/templates', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { name, content, type, isDefault } = req.body;
     const template = await prisma.documentTemplate.create({
@@ -218,7 +218,7 @@ router.post('/:id/send', async (req: AuthRequest, res: Response) => {
 });
 
 // Delete document
-router.delete('/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/:id', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     await prisma.document.delete({ where: { id: req.params.id, businessId: req.user.businessId } });
     res.json({ success: true, message: 'Deleted' });

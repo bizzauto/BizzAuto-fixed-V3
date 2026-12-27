@@ -2,17 +2,19 @@ import { prisma } from '../db.js';
 import { decrypt } from '../utils/auth.js';
 import axios from 'axios';
 import { EvolutionApiService } from './evolution.service.js';
+import { UnofficialWhatsAppService } from './unofficial-whatsapp.service.js';
 
 const WHATSAPP_API_BASE = 'https://graph.facebook.com/v18.0';
 
 export interface WhatsAppChannel {
-  channel: 'meta' | 'evolution' | null;
+  channel: 'meta' | 'evolution' | 'unofficial' | null;
   businessId: string;
   phoneNumberId?: string;
   instanceName?: string;
   baseUrl?: string;
   accessToken?: string;
   apiKey?: string;
+  provider?: string;  // For unofficial gateway
 }
 
 export interface SendMessageResult {
@@ -23,7 +25,7 @@ export interface SendMessageResult {
 }
 
 export interface ChannelResolution {
-  channel: 'meta' | 'evolution' | null;
+  channel: 'meta' | 'evolution' | 'unofficial' | null;
   reason: string;
 }
 
@@ -47,20 +49,26 @@ export class WhatsAppSendRouter {
 
   /**
    * Resolve all configured channels for a business (bypasses cache).
-   * Priority: Meta Cloud API > Evolution API integration > Evolution env fallback.
+   * Respects whatsappConnectionMode preference set by user
+   * Fallback: Meta > Evolution > Unofficial
    */
   private static async getAvailableChannels(businessId: string): Promise<Array<{ channel: WhatsAppChannel; reason: string }>> {
     const available: Array<{ channel: WhatsAppChannel; reason: string }> = [];
 
+    // Get business config including connection mode preference
     const business = await prisma.business.findUnique({
       where: { id: businessId },
       select: {
+        whatsappConnectionMode: true,
         waPhoneNumberId: true,
         waAccessToken: true,
         waPhoneNumber: true,
       }
     });
 
+    const preferredMode = business?.whatsappConnectionMode || 'meta';
+
+    // Check Meta API
     if (business?.waPhoneNumberId && business?.waAccessToken) {
       available.push({
         channel: {
@@ -69,10 +77,11 @@ export class WhatsAppSendRouter {
           phoneNumberId: business.waPhoneNumberId,
           accessToken: decrypt(business.waAccessToken!),
         },
-        reason: 'meta_configured',
+        reason: preferredMode === 'meta' ? 'preferred_meta' : 'meta_configured',
       });
     }
 
+    // Check Evolution API
     try {
       const integration = await prisma.integration.findFirst({
         where: { businessId, type: 'evolution_api', isActive: true },
@@ -80,16 +89,26 @@ export class WhatsAppSendRouter {
 
       if (integration) {
         const config = integration.config as any;
-        if (config?.baseUrl && config?.apiKey && config?.instanceName) {
+        let apiKey = config.apiKey;
+        // Try to decrypt if encrypted
+        try {
+          if (apiKey && apiKey.length > 50) {
+            apiKey = decrypt(apiKey);
+          }
+        } catch {
+          // Keep as-is if not encrypted (backward compat)
+        }
+        
+        if (config?.baseUrl && apiKey && config?.instanceName) {
           available.push({
             channel: {
               channel: 'evolution',
               businessId,
               baseUrl: config.baseUrl,
-              apiKey: config.apiKey,
+              apiKey: apiKey,
               instanceName: config.instanceName,
             },
-            reason: 'evolution_configured',
+            reason: preferredMode === 'evolution' ? 'preferred_evolution' : 'evolution_configured',
           });
         }
       }
@@ -97,6 +116,7 @@ export class WhatsAppSendRouter {
       console.error('[WhatsAppSendRouter] Error checking Evolution config:', error);
     }
 
+    // Evolution env fallback
     if (!available.some(a => a.channel.channel === 'evolution') &&
         process.env.EVOLUTION_API_URL && process.env.EVOLUTION_API_KEY) {
       available.push({
@@ -110,6 +130,49 @@ export class WhatsAppSendRouter {
         reason: 'evolution_env_fallback',
       });
     }
+
+    // Check Unofficial WhatsApp Gateway
+    try {
+      const unofficialIntegration = await prisma.integration.findFirst({
+        where: { businessId, type: 'unofficial_whatsapp', isActive: true },
+      });
+
+      if (unofficialIntegration) {
+        const config = unofficialIntegration.config as any;
+        if (config?.enabled && config?.baseUrl && config?.session) {
+          let apiKey = config.apiKey;
+          // Try to decrypt if encrypted
+          try {
+            if (apiKey && apiKey.length > 50) {
+              apiKey = decrypt(apiKey);
+            }
+          } catch {
+            // Keep as-is if not encrypted
+          }
+
+          available.push({
+            channel: {
+              channel: 'unofficial',
+              businessId,
+              baseUrl: config.baseUrl,
+              apiKey: apiKey,
+              provider: config.provider,
+            },
+            reason: preferredMode === 'unofficial' ? 'preferred_unofficial' : 'unofficial_configured',
+          });
+        }
+      }
+    } catch (error) {
+      console.error('[WhatsAppSendRouter] Error checking Unofficial config:', error);
+    }
+
+    // Sort by preference: preferred mode first, then fallbacks
+    available.sort((a, b) => {
+      const aIsPreferred = a.reason.includes('preferred');
+      const bIsPreferred = b.reason.includes('preferred');
+      if (aIsPreferred !== bIsPreferred) return aIsPreferred ? -1 : 1;
+      return 0;
+    });
 
     return available;
   }
@@ -160,7 +223,12 @@ export class WhatsAppSendRouter {
         if (entry.channel.channel === 'meta') {
           return await this.sendViaMeta(entry.channel, businessId, to, message, options);
         }
-        return await this.sendViaEvolution(businessId, to, message);
+        if (entry.channel.channel === 'evolution') {
+          return await this.sendViaEvolution(businessId, to, message);
+        }
+        if (entry.channel.channel === 'unofficial') {
+          return await this.sendViaUnofficial(businessId, to, message, options);
+        }
       } catch (error: any) {
         lastError = error;
         console.error(`[WhatsAppSendRouter] Send failed via ${entry.channel.channel}:`, error.message);
@@ -257,6 +325,51 @@ export class WhatsAppSendRouter {
   }
 
   /**
+   * Send via Unofficial WhatsApp Gateway
+   */
+  private static async sendViaUnofficial(
+    businessId: string,
+    to: string,
+    message: string,
+    options: SendOptions
+  ): Promise<SendMessageResult> {
+    const result = await UnofficialWhatsAppService.send(businessId, {
+      to,
+      body: message,
+      contactId: options.contactId ?? options.messageId,
+    });
+
+    if (!result.success) {
+      throw new Error(result.error || 'Failed to send via unofficial gateway');
+    }
+
+    // Save message to database
+    await prisma.message.create({
+      data: {
+        businessId,
+        contactId: options.contactId ?? options.messageId,
+        direction: 'outbound',
+        type: 'text',
+        content: message,
+        waMessageId: result.providerMessageId,
+        status: 'sent',
+      },
+    });
+
+    // Update business stats
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { totalMessages: { increment: 1 } },
+    });
+
+    return {
+      success: true,
+      messageId: result.providerMessageId,
+      channel: 'unofficial',
+    };
+  }
+
+  /**
    * Send template message via the best available channel
    */
   static async sendTemplate(
@@ -282,7 +395,14 @@ export class WhatsAppSendRouter {
             entry.channel, businessId, to, templateName, language, variables, options
           );
         }
-        return await this.sendTemplateViaEvolution(businessId, to, templateName, language, variables, options.components);
+        if (entry.channel.channel === 'evolution') {
+          return await this.sendTemplateViaEvolution(businessId, to, templateName, language, variables, options.components);
+        }
+        if (entry.channel.channel === 'unofficial') {
+          // Unofficial gateways may not support templates, treat as text message
+          const templateText = `[Template: ${templateName}]`;
+          return await this.sendViaUnofficial(businessId, to, templateText, options);
+        }
       } catch (error: any) {
         lastError = error;
         console.error(`[WhatsAppSendRouter] Template send failed via ${entry.channel.channel}:`, error.message);
@@ -446,7 +566,12 @@ export class WhatsAppSendRouter {
         if (entry.channel.channel === 'meta') {
           return await this.sendMediaViaMeta(entry.channel, businessId, to, mediaUrl, mediaType, caption, options);
         }
-        return await this.sendMediaViaEvolution(businessId, to, mediaUrl, mediaType, caption, options);
+        if (entry.channel.channel === 'evolution') {
+          return await this.sendMediaViaEvolution(businessId, to, mediaUrl, mediaType, caption, options);
+        }
+        if (entry.channel.channel === 'unofficial') {
+          return await this.sendMediaViaUnofficial(businessId, to, mediaUrl, mediaType, caption, options);
+        }
       } catch (error: any) {
         lastError = error;
         console.error(`[WhatsAppSendRouter] Media send failed via ${entry.channel.channel}:`, error.message);
@@ -550,6 +675,54 @@ export class WhatsAppSendRouter {
   }
 
   /**
+   * Send media via Unofficial WhatsApp Gateway
+   */
+  private static async sendMediaViaUnofficial(
+    businessId: string,
+    to: string,
+    mediaUrl: string,
+    mediaType: 'image' | 'video' | 'document' | 'audio',
+    caption?: string,
+    options: { delay?: number } = {}
+  ): Promise<SendMessageResult> {
+    const result = await UnofficialWhatsAppService.send(businessId, {
+      to,
+      body: caption || `Media: ${mediaType}`,
+      mediaUrl,
+      mediaType: mediaType === 'audio' ? 'audio' : mediaType,
+      caption,
+    });
+
+    if (!result.success) {
+      throw new Error(result.error || 'Failed to send media via unofficial gateway');
+    }
+
+    // Save message to database
+    await prisma.message.create({
+      data: {
+        businessId,
+        direction: 'outbound',
+        type: mediaType,
+        content: caption || `Media: ${mediaType}`,
+        waMessageId: result.providerMessageId,
+        status: 'sent',
+      },
+    });
+
+    // Update business stats
+    await prisma.business.update({
+      where: { id: businessId },
+      data: { totalMessages: { increment: 1 } },
+    });
+
+    return {
+      success: true,
+      messageId: result.providerMessageId,
+      channel: 'unofficial',
+    };
+  }
+
+  /**
    * Get available proxy for business (placeholder - implement as needed)
    */
   private static async getAvailableProxy(businessId: string): Promise<{ url: string } | null> {
@@ -576,27 +749,39 @@ export class WhatsAppSendRouter {
   /**
    * Get current channel info for a business (for status/debugging)
    */
-  static async getChannelInfo(businessId: string): Promise<ChannelResolution & { metaConfigured: boolean; evolutionConfigured: boolean }> {
+  static async getChannelInfo(businessId: string): Promise<ChannelResolution & { metaConfigured: boolean; evolutionConfigured: boolean; unofficialConfigured: boolean }> {
     const business = await prisma.business.findUnique({
       where: { id: businessId },
       select: { waPhoneNumberId: true, waAccessToken: true },
     });
 
-    const integration = await prisma.integration.findFirst({
+    const evolutionIntegration = await prisma.integration.findFirst({
       where: { businessId, type: 'evolution_api', isActive: true },
     });
 
+    const unofficialIntegration = await prisma.integration.findFirst({
+      where: { businessId, type: 'unofficial_whatsapp', isActive: true },
+    });
+
     const resolution = await this.resolveChannel(businessId);
-    const integrationConfigured = !!(integration?.config &&
-      (integration.config as any).baseUrl &&
-      (integration.config as any).apiKey &&
-      (integration.config as any).instanceName);
-    const envConfigured = !!(process.env.EVOLUTION_API_URL && process.env.EVOLUTION_API_KEY);
+    
+    const evolutionConfigured = !!(evolutionIntegration?.config &&
+      (evolutionIntegration.config as any).baseUrl &&
+      (evolutionIntegration.config as any).apiKey &&
+      (evolutionIntegration.config as any).instanceName) ||
+      !!(process.env.EVOLUTION_API_URL && process.env.EVOLUTION_API_KEY);
+    
+    const unofficialConfigured = !!(unofficialIntegration?.config &&
+      (unofficialIntegration.config as any).enabled &&
+      (unofficialIntegration.config as any).baseUrl &&
+      (unofficialIntegration.config as any).session &&
+      (unofficialIntegration.config as any).provider);
 
     return {
       ...resolution,
       metaConfigured: !!(business?.waPhoneNumberId && business?.waAccessToken),
-      evolutionConfigured: integrationConfigured || envConfigured,
+      evolutionConfigured,
+      unofficialConfigured,
     };
   }
 }

@@ -424,7 +424,7 @@ router.get('/users', async (req: any, res: any) => {
 router.put('/users/:id/role', async (req: any, res: any) => {
   try {
     const { role } = req.body;
-    if (!role || !['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MEMBER', 'VIEWER'].includes(role)) {
+    if (!role || !['SUPER_ADMIN', 'OWNER', 'ADMIN', 'MEMBER', 'VIEWER', 'USER'].includes(role)) {
       return res.status(400).json({
         success: false,
         error: 'Invalid role. Must be one of: SUPER_ADMIN, OWNER, ADMIN, MEMBER, VIEWER',

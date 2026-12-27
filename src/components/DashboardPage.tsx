@@ -11,7 +11,8 @@ import {
   Legend, ResponsiveContainer
 } from 'recharts';
 import { useAuthStore } from '../lib/authStore';
-import { analyticsAPI, leadsAPI } from '../lib/api';
+import { analyticsAPI, leadsAPI, contactsAPI } from '../lib/api';
+import LeadSourceChart from './Dashboard/LeadSourceChart';
 
 interface StatCardProps {
   title: string;
@@ -121,6 +122,7 @@ export default function DashboardPage() {
   const [revenueData, setRevenueData] = useState<any[]>([]);
   const [activityFeed, setActivityFeed] = useState<any[]>([]);
   const [insights, setInsights] = useState<any[]>([]);
+  const [leadStats, setLeadStats] = useState({ facebook_ads: 0, instagram_ads: 0, whatsapp: 0, zomato: 0 });
 
   // Demo mode data - 8 KPI Cards
   const demoStats: StatCardProps[] = [
@@ -333,6 +335,19 @@ export default function DashboardPage() {
   useEffect(() => {
     fetchDashboard();
   }, [fetchDashboard]);
+
+  useEffect(() => {
+    const fetchLeadStats = async () => {
+      try {
+        const res = await contactsAPI.getLeadStatsBySource();
+        const data = res.data?.data || res.data;
+        setLeadStats(data || { facebook_ads: 0, instagram_ads: 0, whatsapp: 0, zomato: 0 });
+      } catch (error) {
+        console.error('Failed to fetch lead stats:', error);
+      }
+    };
+    fetchLeadStats();
+  }, []);
 
   if (loading) {
     return (
@@ -636,6 +651,11 @@ export default function DashboardPage() {
             </button>
           </div>
         </div>
+      </div>
+
+      {/* Lead Source Breakdown */}
+      <div className="mt-6">
+        <LeadSourceChart data={leadStats} />
       </div>
     </div>
   );

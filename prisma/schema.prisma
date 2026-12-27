@@ -13,7 +13,7 @@ model User {
   name                 String?
   password             String?
   phone                String?
-  role                 Role              @default(OWNER)
+  role                 Role              @default(USER)
   businessId           String?
   emailVerified        DateTime?
   image                String?
@@ -114,6 +114,7 @@ model Business {
   telephonyProvider      String                  @default("twilio")
   youtubeAccessToken     String?
   youtubeChannelId       String?
+  whatsappConnectionMode String                  @default("meta")  // meta | evolution | unofficial
   aiFollowUps            AIFollowUp[]
   activities             Activity[]
   analyticsIntegration   AnalyticsIntegration?
@@ -2706,6 +2707,7 @@ enum Role {
   ADMIN
   MEMBER
   VIEWER
+  USER
 }
 
 enum Plan {

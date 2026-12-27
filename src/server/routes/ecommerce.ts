@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../db.js';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth.js';
+import { checkProductLimit } from '../middleware/planLimits.js';
 import crypto from 'crypto';
 import { qs, qn } from '../utils/query.js';
 
@@ -25,7 +26,7 @@ router.get('/store', async (req: AuthRequest, res: Response) => {
   }
 });
 
-router.put('/store', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/store', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { name, description, url, provider, config, isActive } = req.body;
     const store = await prisma.eCommerceStore.upsert({
@@ -71,7 +72,7 @@ router.get('/products', async (req: AuthRequest, res: Response) => {
   }
 });
 
-router.post('/products', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/products', requireRole('OWNER', 'ADMIN', 'USER'), checkProductLimit, async (req: AuthRequest, res: Response) => {
   try {
     const { name, description, price, compareAtPrice, sku, barcode, quantity, trackInventory, images, mainImage, category, tags, status, variants } = req.body;
 
@@ -124,7 +125,7 @@ router.post('/products', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest,
   }
 });
 
-router.put('/products/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/products/:id', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.product.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -161,7 +162,7 @@ router.put('/products/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthReque
   }
 });
 
-router.delete('/products/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/products/:id', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.product.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -217,7 +218,7 @@ router.get('/coupons', async (req: AuthRequest, res: Response) => {
   }
 });
 
-router.post('/coupons', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/coupons', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { code, type, value, minOrder, maxUses, expiresAt, description } = req.body;
 
@@ -256,7 +257,7 @@ router.post('/coupons', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, 
   }
 });
 
-router.put('/coupons/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/coupons/:id', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.coupon.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -287,7 +288,7 @@ router.put('/coupons/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthReques
   }
 });
 
-router.delete('/coupons/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/coupons/:id', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.coupon.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -879,7 +880,7 @@ router.get('/orders', async (req: AuthRequest, res: Response) => {
 });
 
 // Manual order creation (admin)
-router.post('/orders', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/orders', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { contactId, items, shippingAddress, notes, paymentMethod, couponCode } = req.body;
 
@@ -985,7 +986,7 @@ router.get('/orders/:id', async (req: AuthRequest, res: Response) => {
   }
 });
 
-router.put('/orders/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/orders/:id', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const order = await prisma.order.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -1025,7 +1026,7 @@ router.put('/orders/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest
   }
 });
 
-router.patch('/orders/:id/status', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.patch('/orders/:id/status', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { status } = req.body;
 

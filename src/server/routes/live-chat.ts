@@ -356,7 +356,7 @@ router.patch('/:id/rate', async (req: TypedRequest, res: Response) => {
 
 // ==================== CREATE/UPDATE WIDGET CONFIG ====================
 
-router.post('/widget', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/widget', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const businessId = req.user.businessId;
     const {

@@ -104,7 +104,7 @@ router.get('/appointments', async (req: any, res: any) => {
 });
 
 // Create appointment
-router.post('/appointments', requireRole('OWNER', 'ADMIN'), async (req: any, res: any) => {
+router.post('/appointments', requireRole('OWNER', 'ADMIN', 'USER'), async (req: any, res: any) => {
   try {
     const { title, description, service, startTime, endTime, contactId, location, isOnline, meetingLink, meetingUrl, status } = req.body;
     const appointment = await prisma.appointment.create({
@@ -118,7 +118,7 @@ router.post('/appointments', requireRole('OWNER', 'ADMIN'), async (req: any, res
 });
 
 // Update appointment
-router.put('/appointments/:id', requireRole('OWNER', 'ADMIN'), async (req: any, res: any) => {
+router.put('/appointments/:id', requireRole('OWNER', 'ADMIN', 'USER'), async (req: any, res: any) => {
   try {
     const appointment = await prisma.appointment.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -137,7 +137,7 @@ router.put('/appointments/:id', requireRole('OWNER', 'ADMIN'), async (req: any, 
 });
 
 // Delete appointment
-router.delete('/appointments/:id', requireRole('OWNER', 'ADMIN'), async (req: any, res: any) => {
+router.delete('/appointments/:id', requireRole('OWNER', 'ADMIN', 'USER'), async (req: any, res: any) => {
   try {
     await prisma.appointment.delete({
       where: { id: req.params.id, businessId: req.user.businessId },

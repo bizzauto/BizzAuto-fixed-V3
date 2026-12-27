@@ -20,6 +20,7 @@ const ROLES = [
   { value: 'OWNER', label: 'Owner', color: 'bg-purple-100 text-purple-700', desc: 'Business owner' },
   { value: 'ADMIN', label: 'Admin', color: 'bg-blue-100 text-blue-700', desc: 'Business admin' },
   { value: 'MEMBER', label: 'Member', color: 'bg-green-100 text-green-700', desc: 'Team member' },
+  { value: 'USER', label: 'User', color: 'bg-teal-100 text-teal-700', desc: 'Regular signed-in user' },
   { value: 'VIEWER', label: 'Viewer', color: 'bg-gray-100 text-gray-700', desc: 'Read-only access' },
 ];
 

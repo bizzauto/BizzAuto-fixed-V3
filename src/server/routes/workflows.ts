@@ -102,7 +102,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
 });
 
 // Create workflow
-router.post('/', authenticate, requireRole('OWNER', 'ADMIN'), validate(createWorkflowSchema), async (req: AuthRequest, res: Response) => {
+router.post('/', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), validate(createWorkflowSchema), async (req: AuthRequest, res: Response) => {
   try {
     const { name, description, triggerType, triggerConfig, nodes, edges } = req.body;
 
@@ -158,7 +158,7 @@ router.post('/', authenticate, requireRole('OWNER', 'ADMIN'), validate(createWor
 });
 
 // Update workflow
-router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN'), validate(updateWorkflowSchema), async (req: AuthRequest, res: Response) => {
+router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), validate(updateWorkflowSchema), async (req: AuthRequest, res: Response) => {
   try {
     const workflow = await prisma.workflow.findFirst({
       where: {
@@ -222,7 +222,7 @@ router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN'), validate(updateW
 });
 
 // Toggle workflow active state
-router.patch('/:id/toggle', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.patch('/:id/toggle', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const workflow = await prisma.workflow.findFirst({
       where: {
@@ -258,7 +258,7 @@ router.patch('/:id/toggle', authenticate, requireRole('OWNER', 'ADMIN'), async (
 });
 
 // Delete workflow
-router.delete('/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const workflow = await prisma.workflow.findFirst({
       where: {
@@ -300,7 +300,7 @@ router.delete('/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: A
 });
 
 // Execute workflow manually — REAL execution engine
-router.post('/:id/run', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/:id/run', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { executeWorkflow } = await import('../services/workflow-execution.service.js');
     const result = await executeWorkflow(req.user.businessId, req.params.id, req.body.triggerData || { source: 'manual', triggeredBy: req.user.id });

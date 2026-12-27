@@ -8,7 +8,7 @@ import {
   BarChart, Bar, AreaChart, Area, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer
 } from 'recharts';
-import { analyticsAPI, leadsAPI } from '../lib/api';
+import { analyticsAPI, leadsAPI, contactsAPI } from '../lib/api';
 import { useAuthStore } from '../lib/authStore';
 
 interface OverviewData {
@@ -56,6 +56,7 @@ const ReportsPage: React.FC = () => {
   const [sourceStats, setSourceStats] = useState<any[]>([]);
   const [roiLoading, setRoiLoading] = useState(false);
   const [funnelLoading, setFunnelLoading] = useState(false);
+  const [leadSummary, setLeadSummary] = useState<{ totalLeads: number; leads7d: number; leads30d: number } | null>(null);
 
   const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#EF4444'];
 
@@ -176,6 +177,44 @@ const ReportsPage: React.FC = () => {
           setSourceStats(d.sources || []);
         }
       }).catch(() => {}).finally(() => setFunnelLoading(false));
+
+      // Fetch source stats from contacts API for Facebook/Instagram breakdown
+      contactsAPI.getReportsBySource().then(res => {
+        const data = res.data?.data || res.data;
+        if (Array.isArray(data) && data.length > 0) {
+          // Merge with existing sourceStats or use this as primary
+          const sourceMap: Record<string, any> = {};
+          data.forEach((s: any) => {
+            const label = s.source === 'facebook_ads' ? 'Facebook' 
+                        : s.source === 'instagram_ads' ? 'Instagram'
+                        : s.source === 'whatsapp' ? 'WhatsApp'
+                        : s.source === 'zomato' ? 'Zomato'
+                        : s.source;
+            const color = s.source === 'facebook_ads' ? '#1877F2'
+                        : s.source === 'instagram_ads' ? '#E1306C'
+                        : s.source === 'whatsapp' ? '#25D366'
+                        : s.source === 'zomato' ? '#E03C31'
+                        : '#6B7280';
+            sourceMap[label] = { name: label, value: s.total || 0, color, last7days: s.last7days || 0 };
+          });
+          const newSourceStats = Object.values(sourceMap);
+          if (newSourceStats.length > 0) {
+            setSourceStats(newSourceStats);
+          }
+        }
+      }).catch(() => {});
+
+      // Fetch lead summary stats
+      contactsAPI.getReportsSummary().then(res => {
+        const data = res.data?.data || res.data;
+        if (data) {
+          setLeadSummary({
+            totalLeads: data.totalLeads || 0,
+            leads7d: data.leads7d || 0,
+            leads30d: data.leads30d || 0
+          });
+        }
+      }).catch(() => {});
 
       if (leadsRes.data.success) {
         const leads = leadsRes.data.data?.contacts || [];
@@ -312,6 +351,25 @@ const ReportsPage: React.FC = () => {
               </div>
             ))}
           </div>
+
+          {/* Lead Summary Stats */}
+          {leadSummary && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+              {[
+                { label: 'Total Leads', value: leadSummary.totalLeads.toLocaleString(), icon: <Users size={20} />, color: 'bg-indigo-50 text-indigo-600' },
+                { label: 'Leads (Last 7 Days)', value: leadSummary.leads7d.toLocaleString(), icon: <TrendingUp size={20} />, color: 'bg-emerald-50 text-emerald-600' },
+                { label: 'Leads (Last 30 Days)', value: leadSummary.leads30d.toLocaleString(), icon: <BarChart3 size={20} />, color: 'bg-cyan-50 text-cyan-600' },
+              ].map((stat, i) => (
+                <div key={i} className="bg-white rounded-lg shadow-sm p-4 sm:p-5 md:p-6 border border-gray-100">
+                  <div className="flex items-center gap-3 mb-3">
+                    <div className={`p-2.5 rounded-lg ${stat.color}`}>{stat.icon}</div>
+                    <p className="text-sm font-medium text-gray-500">{stat.label}</p>
+                  </div>
+                  <p className="text-2xl sm:text-3xl font-bold text-gray-900">{stat.value}</p>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Charts */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 md:gap-6 mb-6">

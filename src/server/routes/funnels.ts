@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import { prisma } from '../db.js';
-import { authenticate, requireRole, AuthRequest } from '../middleware/auth.js';
+import { checkFunnelLimit } from '../middleware/planLimits.js';
 
 const router = Router();
 
@@ -89,7 +89,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response) => {
 });
 
 // Create funnel
-router.post('/', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), checkFunnelLimit, async (req: AuthRequest, res: Response) => {
   try {
     const { name, description, domain, isActive } = req.body;
 
@@ -115,7 +115,7 @@ router.post('/', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRe
 });
 
 // Update funnel
-router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { name, description, domain, isActive } = req.body;
 
@@ -140,7 +140,7 @@ router.put('/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: Auth
 });
 
 // Delete funnel with all pages
-router.delete('/:id', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/:id', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const existing = await prisma.funnel.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -206,7 +206,7 @@ router.get('/:id/preview', authenticate, async (req: AuthRequest, res: Response)
 // ==================== FUNNEL PAGES ====================
 
 // Add page to funnel
-router.post('/:id/pages', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/:id/pages', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const funnel = await prisma.funnel.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -263,7 +263,7 @@ router.post('/:id/pages', authenticate, requireRole('OWNER', 'ADMIN'), async (re
 });
 
 // Update funnel page
-router.put('/pages/:pageId', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/pages/:pageId', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { pageId } = req.params;
 
@@ -312,7 +312,7 @@ router.put('/pages/:pageId', authenticate, requireRole('OWNER', 'ADMIN'), async 
 });
 
 // Delete funnel page
-router.delete('/pages/:pageId', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/pages/:pageId', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { pageId } = req.params;
 
@@ -334,7 +334,7 @@ router.delete('/pages/:pageId', authenticate, requireRole('OWNER', 'ADMIN'), asy
 });
 
 // Toggle page published status
-router.patch('/pages/:pageId/publish', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.patch('/pages/:pageId/publish', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { pageId } = req.params;
 
@@ -495,7 +495,7 @@ router.get('/:id/analytics', authenticate, async (req: AuthRequest, res: Respons
 // ==================== TEMPLATES ====================
 
 // Clone template into funnel
-router.post('/templates/:templateId/clone', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/templates/:templateId/clone', authenticate, requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { templateId } = req.params;
     const { name } = req.body;

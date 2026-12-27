@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { prisma } from '../db.js';
-import { authenticate, requireBusinessOwner } from '../middleware/auth.js';
+import { authenticate, requireFeatureRole, requireBusinessOwner } from '../middleware/auth.js';
 import { encryptBusinessData, decryptBusinessData } from '../services/secrets.service.js';
 
 const router = Router();
@@ -102,7 +102,7 @@ router.put('/settings', authenticate, async (req: any, res: any) => {
 });
 
 // Update WhatsApp configuration
-router.put('/whatsapp', authenticate, requireBusinessOwner, async (req: any, res: any) => {
+router.put('/whatsapp', authenticate, requireFeatureRole, async (req: any, res: any) => {
   try {
     const { wabaId, waPhoneNumberId, waAccessToken, waWebhookSecret, waPhoneNumber } = req.body;
 

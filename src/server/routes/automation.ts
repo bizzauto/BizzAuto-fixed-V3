@@ -79,7 +79,7 @@ router.get('/rules/:id', async (req: AuthRequest, res: Response) => {
 });
 
 // Create automation rule
-router.post('/rules', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/rules', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { name, trigger, keywords, response, aiEnabled } = req.body;
 
@@ -112,7 +112,7 @@ router.post('/rules', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, re
 });
 
 // Update automation rule
-router.put('/rules/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/rules/:id', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const rule = await prisma.chatbotFlow.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -149,7 +149,7 @@ router.put('/rules/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest,
 });
 
 // Toggle automation rule
-router.patch('/rules/:id/toggle', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.patch('/rules/:id/toggle', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const rule = await prisma.chatbotFlow.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -182,7 +182,7 @@ router.patch('/rules/:id/toggle', requireRole('OWNER', 'ADMIN'), async (req: Aut
 });
 
 // Delete automation rule
-router.delete('/rules/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/rules/:id', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     await prisma.chatbotFlow.delete({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -369,7 +369,7 @@ router.get('/settings', async (req: AuthRequest, res: Response) => {
 });
 
 // Update auto-reply settings
-router.put('/settings', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/settings', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { autoReplyEnabled, autoReplyMessage, businessHours } = req.body;
 
@@ -440,7 +440,7 @@ router.get('/automations', async (req: AuthRequest, res: Response) => {
 });
 
 // Create new automation
-router.post('/automations', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/automations', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { name, type, trigger, actions, isActive, config } = req.body;
 
@@ -473,7 +473,7 @@ router.post('/automations', requireRole('OWNER', 'ADMIN'), async (req: AuthReque
 });
 
 // Update automation
-router.put('/automations/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.put('/automations/:id', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const automation = await prisma.automationRule.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -503,7 +503,7 @@ router.put('/automations/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRe
 });
 
 // Delete automation
-router.delete('/automations/:id', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.delete('/automations/:id', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const automation = await prisma.automationRule.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -531,7 +531,7 @@ router.delete('/automations/:id', requireRole('OWNER', 'ADMIN'), async (req: Aut
 });
 
 // Toggle automation (activate/pause)
-router.post('/automations/:id/toggle', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/automations/:id/toggle', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const automation = await prisma.automationRule.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
@@ -797,7 +797,7 @@ router.get('/deploy-templates', async (_req: AuthRequest, res: Response) => {
 });
 
 // Deploy a template - creates a real Workflow from a template (no internal HTTP call)
-router.post('/deploy-template', requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
+router.post('/deploy-template', requireRole('OWNER', 'ADMIN', 'USER'), async (req: AuthRequest, res: Response) => {
   try {
     const { templateId, name, config } = req.body;
     if (!templateId) {

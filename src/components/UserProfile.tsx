@@ -80,7 +80,7 @@ const UserProfile: React.FC = () => {
       .join('')
       .slice(0, 2);
 
-  const roleName = user?.role === 'OWNER' ? 'Owner' : user?.role === 'ADMIN' ? 'Admin' : user?.role || 'Member';
+  const roleName = user?.role === 'OWNER' ? 'Owner' : user?.role === 'ADMIN' ? 'Admin' : user?.role === 'USER' ? 'User' : user?.role || 'Member';
 
   return (
     <div className="p-4 sm:p-6 md:p-8">

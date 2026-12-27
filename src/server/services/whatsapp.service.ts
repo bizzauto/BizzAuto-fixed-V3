@@ -2,8 +2,38 @@ import crypto from 'crypto';
 import axios from 'axios';
 import { prisma } from '../db.js';
 import { decrypt, encrypt } from '../utils/auth.js';
+import { validatePhoneNumber } from '../utils/phoneValidator.js';
 
 const WHATSAPP_API_BASE = 'https://graph.facebook.com/v18.0';
+
+/**
+ * Retry wrapper with exponential backoff for rate-limited requests
+ * Handles 429 (Too Many Requests) errors from Meta API
+ */
+async function withRetry<T>(
+  fn: () => Promise<T>,
+  maxRetries: number = 3,
+  initialDelayMs: number = 1000
+): Promise<T> {
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (error: any) {
+      const isRateLimited = error.response?.status === 429;
+      const isLastAttempt = attempt === maxRetries;
+
+      if (isRateLimited && !isLastAttempt) {
+        const retryAfter = parseInt(error.response?.headers['retry-after'] || '0') * 1000 || initialDelayMs * Math.pow(2, attempt - 1);
+        console.warn(`[WhatsApp] Rate limited. Retrying after ${retryAfter}ms (attempt ${attempt}/${maxRetries})`);
+        await new Promise(resolve => setTimeout(resolve, retryAfter));
+        continue;
+      }
+
+      throw error;
+    }
+  }
+  throw new Error('Max retries exceeded');
+}
 
 /**
  * WhatsApp Service with proxy support and bulk messaging
@@ -21,6 +51,12 @@ export class WhatsAppService {
       useProxy?: boolean;
     } = {}
   ): Promise<any> {
+    // Validate phone number
+    const phoneValidation = validatePhoneNumber(to);
+    if (!phoneValidation.valid) {
+      throw new Error(`Invalid phone number: ${phoneValidation.error}`);
+    }
+
     const business = await prisma.business.findUnique({
       where: { id: businessId },
       select: { waPhoneNumberId: true, waAccessToken: true },
@@ -35,7 +71,7 @@ export class WhatsAppService {
 
     const payload = {
       messaging_product: 'whatsapp',
-      to,
+      to: phoneValidation.e164,  // Use validated E.164 format
       type: 'text',
       text: { body: message },
     };
@@ -57,11 +93,11 @@ export class WhatsAppService {
         }
       }
 
-      const response = await axios.post(url, payload, config);
+      // Send with retry logic for rate limits
+      const response = await withRetry(() => axios.post(url, payload, config));
 
       // Save message to database
-      await
-    prisma.message.create({
+      await prisma.message.create({
         data: {
           businessId,
           contactId: options.messageId,

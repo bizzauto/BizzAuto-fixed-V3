@@ -381,6 +381,7 @@ router.get('/callback/:provider', async (req: Request, res: Response) => {
           email,
           name,
           businessId: payload.businessId,
+          role: 'USER',
           isActive: true,
           isVerified: true,
           ...(providerIdField && providerId ? { [providerIdField]: providerId } : {}),

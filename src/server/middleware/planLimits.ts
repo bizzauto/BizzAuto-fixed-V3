@@ -19,16 +19,16 @@ const PLAN_LIMITS: Record<string, PlanLimits> = {
     contacts: 500,
     messages: 100,
     users: 1,
-    posts: 10,
-    posters: 20,
+    posts: 5,
+    posters: 1,
     aiCredits: 10,
   },
   STARTER: {
     contacts: 2000,
     messages: 5000,
     users: 3,
-    posts: 50,
-    posters: 100,
+    posts: 5,
+    posters: 5,
     aiCredits: 100,
   },
   GROWTH: {
@@ -41,7 +41,7 @@ const PLAN_LIMITS: Record<string, PlanLimits> = {
   },
   PRO: {
     contacts: 50000,
-    messages: 100000,
+    messages: 15000,
     users: 999999,
     posts: 1000,
     posters: 2000,
@@ -265,6 +265,241 @@ export const checkAICredits = async (
         error: `AI credits exhausted. Your ${business.plan} plan includes ${maxCredits} credits. Purchase more or upgrade.`,
         used: totalUsed,
         limit: totalAvailable,
+        upgrade: true,
+      });
+    }
+
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Middleware: Check blog post limit before creating
+ */
+export const checkPostLimit = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const user = (req as any).user;
+    if (!user) return next();
+
+    // Skip for exempt roles
+    if (isExempt(user.role)) return next();
+
+    const business = await prisma.business.findUnique({
+      where: { id: user.businessId },
+      select: { plan: true, postsLimit: true },
+    });
+
+    if (!business) return res.status(404).json({ success: false, error: 'Business not found' });
+
+    // Get plan limits
+    const limits = getPlanLimits(business.plan);
+    const maxPosts = business.postsLimit || limits.posts;
+
+    // Count current posts
+    const currentCount = await prisma.blogPost.count({
+      where: { businessId: user.businessId },
+    });
+
+    if (currentCount >= maxPosts) {
+      return res.status(429).json({
+        success: false,
+        error: `Blog post limit reached. Your ${business.plan} plan allows ${maxPosts} posts. Upgrade to add more.`,
+        current: currentCount,
+        limit: maxPosts,
+        upgrade: true,
+      });
+    }
+
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Middleware: Check funnel limit before creating
+ */
+export const checkFunnelLimit = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const user = (req as any).user;
+    if (!user) return next();
+
+    // Skip for exempt roles
+    if (isExempt(user.role)) return next();
+
+    const business = await prisma.business.findUnique({
+      where: { id: user.businessId },
+      select: { plan: true },
+    });
+
+    if (!business) return res.status(404).json({ success: false, error: 'Business not found' });
+
+    // Get plan limits
+    const limits = getPlanLimits(business.plan);
+    const maxFunnels = limits.posts; // Using posts field for funnels
+
+    // Count current funnels
+    const currentCount = await prisma.funnel.count({
+      where: { businessId: user.businessId },
+    });
+
+    if (currentCount >= maxFunnels) {
+      return res.status(429).json({
+        success: false,
+        error: `Funnel limit reached. Your ${business.plan} plan allows ${maxFunnels} funnels. Upgrade to add more.`,
+        current: currentCount,
+        limit: maxFunnels,
+        upgrade: true,
+      });
+    }
+
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Middleware: Check product limit before creating
+ */
+export const checkProductLimit = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const user = (req as any).user;
+    if (!user) return next();
+
+    // Skip for exempt roles
+    if (isExempt(user.role)) return next();
+
+    const business = await prisma.business.findUnique({
+      where: { id: user.businessId },
+      select: { plan: true },
+    });
+
+    if (!business) return res.status(404).json({ success: false, error: 'Business not found' });
+
+    // Get plan limits
+    const limits = getPlanLimits(business.plan);
+    const maxProducts = limits.posts; // Using posts field for products
+
+    // Count current products
+    const currentCount = await prisma.product.count({
+      where: { businessId: user.businessId },
+    });
+
+    if (currentCount >= maxProducts) {
+      return res.status(429).json({
+        success: false,
+        error: `Product limit reached. Your ${business.plan} plan allows ${maxProducts} products. Upgrade to add more.`,
+        current: currentCount,
+        limit: maxProducts,
+        upgrade: true,
+      });
+    }
+
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Middleware: Check course limit before creating
+ */
+export const checkCourseLimit = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const user = (req as any).user;
+    if (!user) return next();
+
+    // Skip for exempt roles
+    if (isExempt(user.role)) return next();
+
+    const business = await prisma.business.findUnique({
+      where: { id: user.businessId },
+      select: { plan: true },
+    });
+
+    if (!business) return res.status(404).json({ success: false, error: 'Business not found' });
+
+    // Get plan limits
+    const limits = getPlanLimits(business.plan);
+    const maxCourses = limits.posts; // Using posts field for courses
+
+    // Count current courses
+    const currentCount = await prisma.course.count({
+      where: { businessId: user.businessId },
+    });
+
+    if (currentCount >= maxCourses) {
+      return res.status(429).json({
+        success: false,
+        error: `Course limit reached. Your ${business.plan} plan allows ${maxCourses} courses. Upgrade to add more.`,
+        current: currentCount,
+        limit: maxCourses,
+        upgrade: true,
+      });
+    }
+
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Middleware: Check landing page limit before creating
+ */
+export const checkLandingPageLimit = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const user = (req as any).user;
+    if (!user) return next();
+
+    // Skip for exempt roles
+    if (isExempt(user.role)) return next();
+
+    const business = await prisma.business.findUnique({
+      where: { id: user.businessId },
+      select: { plan: true },
+    });
+
+    if (!business) return res.status(404).json({ success: false, error: 'Business not found' });
+
+    // Get plan limits
+    const limits = getPlanLimits(business.plan);
+    const maxPages = limits.posts; // Using posts field for landing pages
+
+    // Count current landing pages
+    const currentCount = await prisma.landingPage.count({
+      where: { businessId: user.businessId },
+    });
+
+    if (currentCount >= maxPages) {
+      return res.status(429).json({
+        success: false,
+        error: `Landing page limit reached. Your ${business.plan} plan allows ${maxPages} pages. Upgrade to add more.`,
+        current: currentCount,
+        limit: maxPages,
         upgrade: true,
       });
     }
