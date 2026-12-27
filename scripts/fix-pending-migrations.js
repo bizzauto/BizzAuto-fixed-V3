@@ -8,9 +8,15 @@
  *  1. Deletes incomplete rows from `_prisma_migrations` so `migrate deploy`
  *     stops failing with P3009 ("migration is not resolved yet").
  *  2. Ensures the `USER` value exists in the `Role` enum (new signups use it).
- *  3. Ensures the `Business.whatsappConnectionMode` column exists.
+ *  3. Ensures the `Business.whatsappConnectionMode` column + index exist
+ *     (missing column breaks EVERY query that includes the user's business,
+ *     including Google login — P2022).
+ *  4. Ensures `User.role` column default is USER.
+ *
+ * NOTE: This package is ESM ("type": "module"), so this file MUST use
+ * import syntax — CommonJS require() crashes with ReferenceError here.
  */
-const { PrismaClient } = require('@prisma/client');
+import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -45,7 +51,9 @@ async function main() {
     console.log(`[fix-migrations] Role enum note: ${e.message}`);
   }
 
-  // 3. Ensure Business.whatsappConnectionMode column exists (idempotent)
+  // 3. Ensure Business.whatsappConnectionMode column exists (idempotent).
+  //    Without this column every Prisma query including Business fails (P2022),
+  //    which breaks Google login and any authed session lookup.
   try {
     await prisma.$executeRawUnsafe(
       `ALTER TABLE "Business" ADD COLUMN IF NOT EXISTS "whatsappConnectionMode" VARCHAR(255) DEFAULT 'meta'`
@@ -53,6 +61,15 @@ async function main() {
     console.log('[fix-migrations] Business.whatsappConnectionMode ensured');
   } catch (e) {
     console.log(`[fix-migrations] Column note: ${e.message}`);
+  }
+
+  // 3b. Index from the original migration (idempotent)
+  try {
+    await prisma.$executeRawUnsafe(
+      `CREATE INDEX IF NOT EXISTS "Business_whatsappConnectionMode_idx" ON "Business"("whatsappConnectionMode")`
+    );
+  } catch (e) {
+    console.log(`[fix-migrations] Index note: ${e.message}`);
   }
 
   // 4. Ensure User.role column default is USER (matches schema.prisma @default(USER))
