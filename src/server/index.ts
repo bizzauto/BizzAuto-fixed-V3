@@ -128,6 +128,7 @@ import { circuitBreaker } from './services/circuit-breaker.service.js';
 import { shutdownWebhookWorker } from './services/webhook-retry.service.js';
 import { shutdownAllWorkers } from './workers/index.js';
 import { startScheduledSendWorker, stopScheduledSendWorker } from './workers/scheduled-send.worker.js';
+import { SchedulerService } from './services/scheduler.service.js';
 import { startAuditPruneCron, stopAuditPruneCron } from './services/audit-prune.service.js';
 import adminInfrastructureRoutes from './routes/admin-infrastructure.js';
 import appointmentRemindersRoutes from './routes/appointment-reminders.js';
@@ -656,6 +657,11 @@ const httpServer = app.listen(Number(PORT), () => {
   console.log(`Server running on port ${PORT} in ${NODE_ENV} mode`);
   logger.info(`Server running on port ${PORT} in ${NODE_ENV} mode`);
   startScheduledSendWorker();
+  // Start auto-pilot scheduler (GBP auto-post repeat, follow-up cron, drip queue processor).
+  // Never block server startup if it fails — queues/workers keep running without it.
+  SchedulerService.start().catch((err) => {
+    console.error('[Scheduler] Failed to start auto-pilot engine:', err?.message || err);
+  });
 });
 
 // Graceful shutdown helper
@@ -683,6 +689,7 @@ function gracefulShutdown(signal: string) {
     try {
       stopAuditPruneCron();
       circuitBreaker.destroy();
+      SchedulerService.stop();
       await Promise.allSettled([
         shutdownAllWorkers(),
         shutdownWebhookWorker(),

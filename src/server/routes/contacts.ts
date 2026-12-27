@@ -415,15 +415,12 @@ router.get('/search', authenticate, async (req: any, res: any) => {
 // GET /api/contacts/stats/by-source - Get lead breakdown by source
 router.get('/stats/by-source', authenticate, async (req: any, res: any) => {
   try {
-    const business = await prisma.business.findFirst({
-      where: { users: { some: { userId: req.user.id } } }
-    });
-    
-    if (!business) return res.status(404).json({ error: 'Business not found' });
+    const businessId = req.user?.businessId;
+    if (!businessId) return res.status(400).json({ error: 'Business ID required' });
 
     const stats = await prisma.contact.groupBy({
       by: ['source'],
-      where: { businessId: business.id },
+      where: { businessId: businessId },
       _count: true
     });
 
@@ -453,29 +450,26 @@ router.get('/stats/by-source', authenticate, async (req: any, res: any) => {
 // GET /api/contacts/reports/summary - Overall statistics
 router.get('/reports/summary', authenticate, async (req: any, res: any) => {
   try {
-    const business = await prisma.business.findFirst({
-      where: { users: { some: { userId: req.user.id } } }
-    });
-    
-    if (!business) return res.status(404).json({ error: 'Business not found' });
+    const businessId = req.user?.businessId;
+    if (!businessId) return res.status(400).json({ error: 'Business ID required' });
 
-    const totalLeads = await prisma.contact.count({ where: { businessId: business.id } });
+    const totalLeads = await prisma.contact.count({ where: { businessId: businessId } });
     const leads7d = await prisma.contact.count({
       where: {
-        businessId: business.id,
+        businessId: businessId,
         createdAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) }
       }
     });
     const leads30d = await prisma.contact.count({
       where: {
-        businessId: business.id,
+        businessId: businessId,
         createdAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) }
       }
     });
 
     const sourceBreakdown = await prisma.contact.groupBy({
       by: ['source'],
-      where: { businessId: business.id },
+      where: { businessId: businessId },
       _count: true
     });
 
@@ -499,16 +493,13 @@ router.get('/reports/summary', authenticate, async (req: any, res: any) => {
 // GET /api/contacts/reports/timeline - Leads over time
 router.get('/reports/timeline', authenticate, async (req: any, res: any) => {
   try {
-    const business = await prisma.business.findFirst({
-      where: { users: { some: { userId: req.user.id } } }
-    });
-    
-    if (!business) return res.status(404).json({ error: 'Business not found' });
+    const businessId = req.user?.businessId;
+    if (!businessId) return res.status(400).json({ error: 'Business ID required' });
 
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const leads = await prisma.contact.findMany({
       where: {
-        businessId: business.id,
+        businessId: businessId,
         createdAt: { gte: thirtyDaysAgo }
       },
       select: { createdAt: true, source: true }
@@ -542,21 +533,18 @@ router.get('/reports/timeline', authenticate, async (req: any, res: any) => {
 // GET /api/contacts/reports/by-source - Detailed source breakdown
 router.get('/reports/by-source', authenticate, async (req: any, res: any) => {
   try {
-    const business = await prisma.business.findFirst({
-      where: { users: { some: { userId: req.user.id } } }
-    });
-    
-    if (!business) return res.status(404).json({ error: 'Business not found' });
+    const businessId = req.user?.businessId;
+    if (!businessId) return res.status(400).json({ error: 'Business ID required' });
 
     const sources = ['facebook_ads', 'instagram_ads', 'whatsapp', 'zomato'];
     const sourceData = await Promise.all(
       sources.map(async source => {
         const count = await prisma.contact.count({
-          where: { businessId: business.id, source }
+          where: { businessId: businessId, source }
         });
         const count7d = await prisma.contact.count({
           where: {
-            businessId: business.id,
+            businessId: businessId,
             source,
             createdAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) }
           }

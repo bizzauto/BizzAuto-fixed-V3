@@ -2,7 +2,7 @@ import { Queue, Worker } from 'bullmq';
 import { prisma } from '../db.js';
 import { EvolutionApiService } from '../services/evolution.service.js';
 import { UnofficialWhatsAppService } from '../services/unofficial-whatsapp.service.js';
-import { redis } from '../services/redis.service.js';
+import redis from '../services/redis.service.js';
 
 const HEALTH_CHECK_QUEUE = new Queue('whatsapp-health-check', {
   connection: redis,
@@ -24,7 +24,7 @@ export const whatsappHealthCheckWorker = new Worker(
     try {
       if (mode === 'evolution') {
         const status = await EvolutionApiService.getConnectionStatus(businessId);
-        if (!status.connected) {
+        if (status.status !== 'connected') {
           console.warn(`[WhatsApp Health] Evolution API disconnected for business ${businessId}`);
           // Could trigger auto-reconnect here if desired
           return { status: 'disconnected', mode: 'evolution' };

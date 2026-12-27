@@ -292,14 +292,14 @@ export const checkPostLimit = async (
 
     const business = await prisma.business.findUnique({
       where: { id: user.businessId },
-      select: { plan: true, postsLimit: true },
+      select: { plan: true },
     });
 
     if (!business) return res.status(404).json({ success: false, error: 'Business not found' });
 
     // Get plan limits
     const limits = getPlanLimits(business.plan);
-    const maxPosts = business.postsLimit || limits.posts;
+    const maxPosts = limits.posts;
 
     // Count current posts
     const currentCount = await prisma.blogPost.count({
