@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import type { TypedRequest } from '../middleware/auth.js';
+import { authenticate, AuthRequest, requireRole, type TypedRequest } from '../middleware/auth.js';
 import { prisma } from '../db.js';
 import { checkLandingPageLimit } from '../middleware/planLimits.js';
 

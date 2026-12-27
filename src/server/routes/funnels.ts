@@ -1,5 +1,6 @@
 import { Router, Response } from 'express';
 import { prisma } from '../db.js';
+import { authenticate, AuthRequest, requireRole } from '../middleware/auth.js';
 import { checkFunnelLimit } from '../middleware/planLimits.js';
 
 const router = Router();
