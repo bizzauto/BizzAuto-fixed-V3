@@ -68,6 +68,7 @@
     "i18next": "^26.1.0",
     "imap": "^0.8.17",
     "ioredis": "^5.10.1",
+    "libphonenumber-js": "^1.10.60",
     "jsonwebtoken": "^9.0.2",
     "lucide-react": "^0.511.0",
     "mailparser": "^3.9.8",
