@@ -16,8 +16,6 @@ import { useAuthStore } from '../lib/authStore';
 import ClaudeWhatsAppSettings from './ClaudeWhatsAppSettings';
 import UnofficialWhatsAppSettings from './UnofficialWhatsAppSettings';
 import MobileContactsPicker, { MobileContact } from './MobileContactsPicker';
-import ConnectionModeSelector from './WhatsApp/ConnectionModeSelector';
-import UnofficialGatewaySetup from './WhatsApp/UnofficialGatewaySetup';
 
 // ============================================================
 // TYPES
