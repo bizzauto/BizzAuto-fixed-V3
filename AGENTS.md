@@ -23,10 +23,9 @@ npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma 
 # Migrations are now the primary way to manage schema changes
 # prisma/db push is deprecated — always use prisma migrate for production
 
-# Mobile (Capacitor)
-cd mobile-app
-npx cap sync android     # Sync web assets to Android
-cd android && gradlew assembleDebug  # Build APK (requires JDK)
+# Mobile (Capacitor) — config at root (capacitor.config.ts); there is NO
+# mobile-app/ or android/ project in this repo. To build an APK:
+# npx cap add android && npx cap sync android && cd android && gradlew assembleDebug
 ```
 
 ## Known Issues & Workarounds
@@ -40,12 +39,13 @@ cd android && gradlew assembleDebug  # Build APK (requires JDK)
 - **Frontend**: React 19 + Vite + TailwindCSS 4 in `src/`
 - **Backend**: Express + TypeScript in `src/server/`
 - **Database**: PostgreSQL + Prisma ORM in `prisma/schema.prisma`
-- **Workers**: BullMQ background jobs in `src/server/workers/`
-- **Mobile**: Capacitor (Android/iOS) in `mobile-app/`
+- **Workers**: BullMQ queues in `src/server/workers/` — workers auto-start inside the API process on module import (they require Redis; jobs are silently disabled without it). `SchedulerService` (follow-up cron 5min, drip processor 1min, GBP auto-post repeat 1min) is started from `src/server/index.ts` at server listen — the separate `worker.ts` entry is dev-only and not used in production
+- **Startup repair**: `scripts/fix-pending-migrations.js` runs at container start (idempotent — clears failed `_prisma_migrations` rows, ensures `Role.USER` enum and `Business.whatsappConnectionMode` column)
+- **Mobile**: Capacitor config at root `capacitor.config.ts`; `mobile-app/` and `android/` are not in this repo
 
 ## Key Files
 
-- `package.json` - Root scripts (not mobile-app/package.json)
+- `package.json` - Root scripts (single root package; no nested package.json files)
 - `vite.config.ts` - Frontend build config
 - `tsconfig.server.json` - Backend TypeScript config
 - `prisma/schema.prisma` - Database schema (updated May 2026)
