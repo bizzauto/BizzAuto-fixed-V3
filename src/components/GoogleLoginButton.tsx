@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 const API_URL = import.meta.env.VITE_API_URL || '';
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+const BUILD_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
 interface Props {
   onError?: (msg: string) => void;
@@ -35,6 +35,31 @@ const GoogleLoginButton: React.FC<Props> = ({
   const buttonRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(false);
   const [sdkReady, setSdkReady] = useState(false);
+  const [clientId, setClientId] = useState(BUILD_CLIENT_ID);
+  const [configLoaded, setConfigLoaded] = useState(Boolean(BUILD_CLIENT_ID));
+
+  // If the client ID was not baked in at build time (VITE_GOOGLE_CLIENT_ID
+  // empty), fetch it at runtime from the backend config endpoint. This makes
+  // Google sign-in independent of Docker build args.
+  useEffect(() => {
+    if (BUILD_CLIENT_ID) return;
+    let cancelled = false;
+    fetch(`${API_URL}/api/auth/google/config`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        if (data?.data?.clientId) {
+          setClientId(data.data.clientId);
+        }
+        setConfigLoaded(true);
+      })
+      .catch(() => {
+        if (!cancelled) setConfigLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Handle the credential (ID token) from Google
   const handleCredentialResponse = async (response: { credential: string }) => {
@@ -83,8 +108,10 @@ const GoogleLoginButton: React.FC<Props> = ({
 
   // Initialize Google Identity Services
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID) {
-      console.warn('[WARN] VITE_GOOGLE_CLIENT_ID is not set — Google sign-in will not work.');
+    if (!clientId) {
+      if (configLoaded) {
+        console.warn('[WARN] Google client ID is not configured — Google sign-in will not work.');
+      }
       return;
     }
 
@@ -99,7 +126,7 @@ const GoogleLoginButton: React.FC<Props> = ({
       }
 
       window.google.accounts.id.initialize({
-        client_id: GOOGLE_CLIENT_ID,
+        client_id: clientId,
         callback: handleCredentialResponse,
         auto_select: false,
         cancel_on_tap_outside: true,
@@ -127,7 +154,7 @@ const GoogleLoginButton: React.FC<Props> = ({
       mounted = false;
       if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [GOOGLE_CLIENT_ID, text]);
+  }, [clientId, configLoaded, text]);
 
   // Fallback: manual prompt if button render fails
   const handleClick = () => {
@@ -149,7 +176,24 @@ const GoogleLoginButton: React.FC<Props> = ({
     }
   };
 
-  if (!GOOGLE_CLIENT_ID) {
+  // While the runtime config is still loading (no build-time client ID),
+  // show the button in a loading state instead of hiding the social row.
+  if (!clientId && !configLoaded) {
+    return (
+      <div className={`flex justify-center w-full ${className}`}>
+        <button
+          type="button"
+          disabled
+          className="flex items-center justify-center gap-2.5 w-full max-w-[320px] h-11 px-4 bg-white border border-gray-300 rounded-lg shadow-sm text-sm font-medium text-gray-700 opacity-60 cursor-wait"
+        >
+          <span className="w-4 h-4 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" />
+          {label}
+        </button>
+      </div>
+    );
+  }
+
+  if (!clientId) {
     return null;
   }
 

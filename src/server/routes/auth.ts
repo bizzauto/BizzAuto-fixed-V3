@@ -87,6 +87,21 @@ function safeRedirectUrl(candidate?: string): string {
   return fallback;
 }
 
+// GET /api/auth/google/config - Public Google OAuth config for the frontend
+// (The OAuth client ID is public information by design — it is embedded in
+// every Google sign-in page. Serving it at runtime removes the dependency on
+// a build-time VITE_GOOGLE_CLIENT_ID env var.)
+router.get('/google/config', (req: Request, res: Response) => {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  res.json({
+    success: true,
+    data: {
+      clientId: clientId || null,
+      configured: Boolean(clientId),
+    },
+  });
+});
+
 // GET /api/auth/google/url - Generate Google OAuth URL for redirect
 router.get('/google/url', (req: Request, res: Response) => {
   const clientId = process.env.GOOGLE_CLIENT_ID;
