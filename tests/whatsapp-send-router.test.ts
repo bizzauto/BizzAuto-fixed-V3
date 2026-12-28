@@ -79,7 +79,8 @@ describe('WhatsAppSendRouter', () => {
       const result = await WhatsAppSendRouter.resolveChannel(BUSINESS_ID);
       
       expect(result.channel).toBe('meta');
-      expect(result.reason).toBe('meta_configured');
+      // Default connection mode is 'meta', so resolver reports preferred_meta
+      expect(result.reason).toBe('preferred_meta');
     });
 
     it('should return evolution channel when integration is configured', async () => {

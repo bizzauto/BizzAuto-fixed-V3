@@ -609,17 +609,25 @@ if (NODE_ENV === 'production') {
 })();
 
 // Error handling middleware
-app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const status = Number(err.status || err.statusCode) || 500;
   logger.error('Error:', {
     error: err.message,
     stack: err.stack,
+    status,
     path: req.path,
     method: req.method,
   });
 
-  res.status(err.status || 500).json({
+  // Never leak internal error details (Prisma/DB stack messages) to clients in production.
+  const safeMessage =
+    NODE_ENV === 'production' && status >= 500 && err.expose !== true
+      ? 'Internal Server Error'
+      : err.message || 'Internal Server Error';
+
+  res.status(status).json({
     success: false,
-    error: err.message || 'Internal Server Error',
+    error: safeMessage,
     ...(NODE_ENV === 'development' && { stack: err.stack }),
   });
 });

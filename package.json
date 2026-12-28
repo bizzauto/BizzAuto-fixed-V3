@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json",
+    "test": "jest --forceExit",
+    "test:ci": "jest --passWithNoTests --forceExit",
     "build": "npx prisma generate && vite build && node scripts/build-server.js",
     "build:docker": "vite build && node scripts/build-server.js",
     "build:client": "vite build",

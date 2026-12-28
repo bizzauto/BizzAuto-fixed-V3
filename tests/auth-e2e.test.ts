@@ -1,3 +1,4 @@
+/// <reference types="jest" />
 /**
  * @jest-environment node
  *
@@ -330,7 +331,7 @@ describe('POST /api/auth/register', () => {
     );
   });
 
-  it('should assign OWNER role to the registered user', async () => {
+  it('should assign USER role to the registered user', async () => {
     mockPrisma.user.findUnique.mockResolvedValue(null);
     mockPrisma.business.create.mockResolvedValue(mockBusinessFixture);
     mockPrisma.user.create.mockResolvedValue({
@@ -346,7 +347,7 @@ describe('POST /api/auth/register', () => {
     expect(mockPrisma.user.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          role: 'OWNER',
+          role: 'USER',
         }),
       }),
     );

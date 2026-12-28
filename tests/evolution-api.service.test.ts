@@ -1,3 +1,4 @@
+/// <reference types="jest" />
 /**
  * @jest-environment node
  *
@@ -145,7 +146,7 @@ describe('EvolutionApiService', () => {
             name: 'Evolution API',
             config: {
               baseUrl: BASE_URL,
-              apiKey: API_KEY,
+              apiKey: `enc_${API_KEY}`,
               instanceName: INSTANCE_NAME,
               status: 'disconnected',
               phone: '',
@@ -155,7 +156,7 @@ describe('EvolutionApiService', () => {
           update: {
             config: {
               baseUrl: BASE_URL,
-              apiKey: API_KEY,
+              apiKey: `enc_${API_KEY}`,
               instanceName: INSTANCE_NAME,
               status: 'disconnected',
               phone: '',

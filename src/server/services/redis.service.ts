@@ -89,7 +89,7 @@ export async function initRedis(): Promise<IORedis | null> {
         console.error('[Redis Service] NOAUTH — credentials rejected. Redis permanently disabled.');
         redisDisabled = true;
         isConnected = false;
-        try { redisClient?.destroy(); } catch {}
+        try { redisClient?.disconnect(); } catch {}
         redisClient = null;
         return;
       }
@@ -118,7 +118,7 @@ export async function initRedis(): Promise<IORedis | null> {
         console.error(`[Redis Service] Connect failed: ${err.message}`);
       }
       isConnected = false;
-      try { redisClient?.destroy(); } catch {}
+      try { redisClient?.disconnect(); } catch {}
       redisClient = null;
     });
 

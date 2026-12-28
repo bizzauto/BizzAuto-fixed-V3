@@ -1,4 +1,0 @@
-name: Deploy Data
-
-on:
-  workflow_dispatch:

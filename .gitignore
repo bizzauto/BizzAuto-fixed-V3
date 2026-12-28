@@ -89,3 +89,23 @@ MY\ PROJECT*/
 /local.properties
 local.properties
 
+
+# Generated debug artifacts / local temp files (never commit)
+/build-output*.txt
+/build[0-9]*.txt
+/output.txt
+/test-output.txt
+/err.txt
+/gen-err.txt
+/gen-out.txt
+/server.err
+/data.sql
+/coolify_response.html
+/screenshot*.png
+/screenshot*.jpg
+/d.pdf
+/1
+/tsconfig.json.tmp
+/temp_vps_key_clean
+/scripts/evo-*.txt
+/scripts/refresh-debug.txt

@@ -210,7 +210,7 @@ router.post('/debug-emails', authenticate, async (req: any, res: Response) => {
 
             fetch.on('message', (msg) => {
               msg.on('body', (stream) => {
-                const p = simpleParser(stream).then((parsed: any) => {
+                const p = simpleParser(stream as any).then((parsed: any) => {
                   const text = parsed.text || '';
                   const html = parsed.html || '';
                   const fromEmail = parsed.from?.value?.[0]?.address || '';
@@ -353,7 +353,7 @@ router.post('/test-gmail', authenticate, async (req: any, res: Response) => {
 
             fetch.on('message', (msg) => {
               msg.on('body', (stream) => {
-                const p = simpleParser(stream)
+                const p = simpleParser(stream as any)
                   .then((parsed: any) => {
                     emails.push({
                       from: parsed.from?.text || '',
