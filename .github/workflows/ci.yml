@@ -77,6 +77,9 @@ jobs:
     timeout-minutes: 20
     needs: [typecheck, lint, test]
     if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - uses: actions/checkout@v4
 
@@ -105,6 +108,9 @@ jobs:
         with:
           context: .
           push: false
+          # Load into the local daemon so Trivy can scan it (the image is
+          # never pushed; registry refs would 404).
+          load: true
           tags: ${{ steps.meta.outputs.tags }}
           build-args: |
             VITE_GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}
@@ -115,13 +121,17 @@ jobs:
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: ghcr.io/${{ github.repository }}:${{ github.sha }}
+          # Lowercase tag produced by metadata-action (ghcr repo names must be
+          # lowercase; github.repository contains uppercase letters).
+          image-ref: ${{ fromJSON(steps.meta.outputs.json).tags[0] }}
           format: 'sarif'
           output: 'trivy-results.sarif'
           severity: 'CRITICAL,HIGH'
+          # Report only — do not fail the build on known advisories.
+          exit-code: '0'
 
       - name: Upload Trivy results to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: 'trivy-results.sarif'

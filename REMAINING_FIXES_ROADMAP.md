@@ -29,6 +29,16 @@ pick up each item independently without re-reading the full history.
 - `CORS_ORIGIN` now supports a comma-separated allow-list (exact origin match, trailing slash
   normalized); requests without an `Origin` header (same-origin/webhooks) remain allowed.
 - Standardized `.github/workflows/ci-cd.yml` on Node 22 to match `ci.yml`, `deploy.yml`, and Dockerfile.
+- Fixed `CI` workflow Docker job: Trivy now scans the locally built image
+  (`load: true` + lowercase metadata tag instead of an uppercase, never-pushed
+  registry ref), job grants `security-events: write` for the SARIF upload,
+  scan is report-only (`exit-code: 0`), and upload-sarif bumped v3 → v4.
+- Fixed `Build, Test & Deploy` workflow: removed the broken duplicate
+  `deploy` job (nonexistent `COOLIFY_WEBHOOK` secret — `deploy.yml` is the
+  single deploy path) and the unused `docker` push job (invalid
+  `enable={{is_default}}` metadata attribute, multi-arch without QEMU,
+  read-only default token; nothing consumes the GHCR image since Coolify
+  builds from source). Renamed to "Build & Test".
 - Repo hygiene: untracked debug logs/build output/screenshots/temp scripts
   (`build-output*.txt`, `output.txt`, `test-output.txt`, `err.txt`, `gen-*.txt`,
   screenshots, `coolify_response.html`, `data.sql`, `temp_vps_key_clean`, etc.)
