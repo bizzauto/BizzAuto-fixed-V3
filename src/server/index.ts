@@ -145,6 +145,8 @@ import customRolesRoutes from './routes/custom-roles.js';
 import uploadRoutes from './routes/upload.js';
 import { razorpayWebhook, verifyPayment as verifyPaymentHandler } from './services/whatsapp-payment.service.js';
 import { authenticate } from './middleware/auth.js';
+import { verifyToken } from './utils/auth.js';
+import { verifyUploadSignature } from './utils/upload-signing.js';
 
 dotenv.config();
 
@@ -531,9 +533,24 @@ app.use('/uploads', (req, res, next) => {
     return res.status(403).json({ success: false, error: 'Access denied' });
   }
 
-  const requestBusinessId = decodedParts[0];
-  if (!/^[A-Za-z0-9_-]+$/.test(requestBusinessId)) {
+  const firstSegment = decodedParts[0];
+  if (!/^[A-Za-z0-9_-]+$/.test(firstSegment)) {
     return res.status(403).json({ success: false, error: 'Access denied' });
+  }
+
+  // Supported layouts:
+  //   /uploads/<businessId>/<category>/<file> (UploadService, plus legacy files in business root)
+  //   /uploads/instagram/<businessId>/<file>   (Instagram media)
+  const isInstagram = firstSegment === 'instagram';
+  const ownerBusinessId = isInstagram ? decodedParts[1] : firstSegment;
+  const category = isInstagram ? 'instagram' : (decodedParts.length >= 3 ? decodedParts[1] : null);
+
+  // Sensitive documents require a valid HMAC-signed URL (?sig=...).
+  if (!isInstagram && category === 'document') {
+    const canonicalPath = `/uploads/${decodedParts.join('/')}`;
+    if (!verifyUploadSignature(canonicalPath, req.query.sig)) {
+      return res.status(403).json({ success: false, error: 'Access denied' });
+    }
   }
 
   // If a Bearer token is present, verify business ownership
@@ -541,15 +558,16 @@ app.use('/uploads', (req, res, next) => {
   if (authHeader?.startsWith('Bearer ')) {
     try {
       const token = authHeader.replace('Bearer ', '');
-      const decoded = jwt.verify(token, process.env.JWT_SECRET!) as any;
-      if (decoded.businessId && decoded.businessId !== requestBusinessId && decoded.role !== 'SUPER_ADMIN') {
+      const decoded = verifyToken(token) as any;
+      if (ownerBusinessId && decoded.businessId && decoded.businessId !== ownerBusinessId && decoded.role !== 'SUPER_ADMIN') {
         return res.status(403).json({ success: false, error: 'Access denied' });
       }
     } catch {
-      // Invalid token — still serve the file (browser image loads don't send tokens)
+      return res.status(401).json({ success: false, error: 'Invalid token' });
     }
   }
 
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   next();
 }, express.static(path.join(__dirname, '..', '..', 'uploads')));
 app.use('/uploads', (_req, res) => {

@@ -10,8 +10,26 @@ const IV_LENGTH = 16;
 const TAG_LENGTH = 16;
 const SALT_LENGTH = 64;
 
-// Use environment variable or generate a secure key
-const ENCRYPTION_KEY = process.env.DATA_ENCRYPTION_KEY || crypto.randomBytes(32).toString('hex');
+// Resolve the key lazily at call time because dotenv config runs after module
+// imports are evaluated. Prefer DATA_ENCRYPTION_KEY, but fall back to the
+// stable ENCRYPTION_KEY (validated in production) so data remains decryptable
+// across restarts instead of using a throwaway random key per process.
+let devFallbackKey: string | null = null;
+
+function getDataEncryptionKey(): string {
+  const key = process.env.DATA_ENCRYPTION_KEY || process.env.ENCRYPTION_KEY;
+  if (key) return key;
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('DATA_ENCRYPTION_KEY (or ENCRYPTION_KEY) must be set in production');
+  }
+
+  if (!devFallbackKey) {
+    devFallbackKey = crypto.randomBytes(32).toString('hex');
+    console.warn('[Encryption] DATA_ENCRYPTION_KEY/ENCRYPTION_KEY not set; using ephemeral development key');
+  }
+  return devFallbackKey;
+}
 
 /**
  * Encrypt sensitive data (phone, email, address, etc.)
@@ -21,7 +39,7 @@ export function encryptData(plaintext: string): string {
   
   const iv = crypto.randomBytes(IV_LENGTH);
   const salt = crypto.randomBytes(SALT_LENGTH);
-  const key = crypto.scryptSync(ENCRYPTION_KEY, salt, 32);
+  const key = crypto.scryptSync(getDataEncryptionKey(), salt, 32);
   
   const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
   
@@ -49,7 +67,7 @@ export function decryptData(ciphertext: string): string {
     const salt = Buffer.from(saltHex, 'hex');
     const iv = Buffer.from(ivHex, 'hex');
     const tag = Buffer.from(tagHex, 'hex');
-    const key = crypto.scryptSync(ENCRYPTION_KEY, salt, 32);
+    const key = crypto.scryptSync(getDataEncryptionKey(), salt, 32);
     
     const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
     decipher.setAuthTag(tag);

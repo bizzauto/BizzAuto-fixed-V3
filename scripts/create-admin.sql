@@ -9,7 +9,9 @@ BEGIN
   RAISE NOTICE 'Business created: %', v_biz_id;
 
   INSERT INTO public."User" (id, email, name, password, role, "businessId", "isActive", "isVerified", "emailVerified", "createdAt", "updatedAt")
-  VALUES (gen_random_uuid()::text, 'bizzautoai.solution@gmail.com', 'BizzAuto Admin', '$2b$10$VMcMm5AZBiJZ/qGAD4GlRuRX9sdgegk2Ycg2aoWTvQazDc/MIW6ZO', 'OWNER', v_biz_id, true, true, NOW(), NOW(), NOW())
+  -- Generate a unique bcrypt hash first: node scripts/gen-hash.js "<strong-password>"
+  -- Never commit a real password or reuse a hash that has been exposed in git history.
+  VALUES (gen_random_uuid()::text, 'bizzautoai.solution@gmail.com', 'BizzAuto Admin', 'REPLACE_WITH_BCRYPT_HASH', 'OWNER', v_biz_id, true, true, NOW(), NOW(), NOW())
   RETURNING id INTO v_user_id;
   RAISE NOTICE 'User created: %', v_user_id;
 END $$;

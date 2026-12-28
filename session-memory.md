@@ -58,7 +58,7 @@
 | **SSH Key** | `bizzauto-new-key` (in project root) |
 | **Domain** | https://bizzautoai.com |
 | **Login Email** | `bizzautoai.solution@gmail.com` |
-| **Login Password** | `Admin@123456` |
+| **Login Password** | *(redacted - never store credentials in the repo)* |
 | **Build Command** | `npx vite build --minify false` |
 | **Deploy Method** | `tar → scp → docker cp → tar extract → docker restart` |
 | **Latest Bundle** | `index-WvYqIJIA.js` |

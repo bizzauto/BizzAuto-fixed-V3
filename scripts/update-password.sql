@@ -1,3 +1,4 @@
-UPDATE public."User" 
-SET password = '$2b$10$RmVbBlQnh04XhLk9GnZ4zeJ6d9IwwIoIfau8RupDWgqRH7HjHqr.u' 
+-- Generate a unique bcrypt hash first: node scripts/gen-hash.js "<strong-password>"
+UPDATE public."User"
+SET password = 'REPLACE_WITH_BCRYPT_HASH'
 WHERE email = 'bizzautoai.solution@gmail.com';

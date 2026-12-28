@@ -4,6 +4,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import sharp from 'sharp';
 import { fileURLToPath } from 'url';
+import { signUploadPath } from '../utils/upload-signing.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -142,14 +143,18 @@ export class UploadService {
             .resize(300, 300, { fit: 'inside', withoutEnlargement: true })
             .toFile(thumbPath);
           thumbnailUrl = `/uploads/${businessId}/${validCategory}/${thumbName}`;
+          if (validCategory === 'document') {
+            thumbnailUrl = signUploadPath(thumbnailUrl);
+          }
         }
       } catch {
         // Thumbnail generation is optional
       }
     }
 
-    // Public URL for the file
-    const url = `/uploads/${businessId}/${validCategory}/${uniqueName}`;
+    // Documents are private and require a signed URL; other categories are public media.
+    const rawUrl = `/uploads/${businessId}/${validCategory}/${uniqueName}`;
+    const url = validCategory === 'document' ? signUploadPath(rawUrl) : rawUrl;
 
     // Save upload record in database
     const upload = await (prisma as any).upload.create({

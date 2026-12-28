@@ -76,6 +76,7 @@ fly.toml
 .qodo/
 .qwen/
 .roo/
+.kilo/
 
 # Windows reserved device names
 /nul
