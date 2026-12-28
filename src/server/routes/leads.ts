@@ -7,6 +7,7 @@ import { WhatsAppSendRouter } from '../services/whatsapp-send-router.service.js'
 import { EmailService } from '../services/email.service.js';
 import { handleLeadCapture as triggerLeadWorkflows } from '../services/ai-auto-reply.service.js';
 import rateLimit from 'express-rate-limit';
+import { createHybridStore } from '../middleware/rate-limit-store.js';
 import { qs } from '../utils/query.js';
 
 const router = Router();
@@ -18,6 +19,7 @@ const leadCaptureLimiter = rateLimit({
   message: { success: false, error: 'Too many requests. Please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
+  store: createHybridStore('lead-capture'),
 });
 
 /**

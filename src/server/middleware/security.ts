@@ -12,7 +12,18 @@ export const securityHeaders = helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "https://checkout.razorpay.com", "https://cdn.razorpay.com", "https://fonts.googleapis.com", "https://accounts.google.com", "https://apis.google.com"],
+      // Inline scripts are only allowed in development (Vite HMR preamble).
+      // Production build ships all scripts as external files (including sw-register.js).
+      scriptSrc: [
+        "'self'",
+        ...(process.env.NODE_ENV === 'production' ? [] : ["'unsafe-inline'"]),
+        "https://checkout.razorpay.com",
+        "https://cdn.razorpay.com",
+        "https://fonts.googleapis.com",
+        "https://accounts.google.com",
+        "https://apis.google.com",
+        "https://appleid.cdn-apple.com",
+      ],
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://fonts.gstatic.com", "https://accounts.google.com"],
       imgSrc: ["'self'", "data:", "https:", "blob:"],
       fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
@@ -38,9 +49,6 @@ export const securityHeaders = helmet({
     includeSubDomains: true,
     preload: true
   },
-  
-  // Prevent XSS
-  xssFilter: true,
   
   // Referrer Policy
   referrerPolicy: {
@@ -72,51 +80,8 @@ export const additionalSecurityHeaders = (req: Request, res: Response, next: Nex
   // Remove sensitive headers
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-  res.setHeader('X-XSS-Protection', '1; mode=block');
-  
-  // CSP violation reporting endpoint
-  res.setHeader('Content-Security-Policy-Report-Only', 'report-uri /api/security/csp-report');
   
   next();
-};
-
-/**
- * CORS Configuration
- * Restricts which domains can access the API
- */
-export const corsOptions = {
-  origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
-    const allowedOrigins = [
-      process.env.FRONTEND_URL || 'http://localhost:5173',
-      'https://bizzauto.com',
-      // Add your production domains
-    ];
-    
-    // In development, allow all origins
-    if (process.env.NODE_ENV === 'development') {
-      callback(null, true);
-      return;
-    }
-    
-    // In production, check origin
-    if (!origin || allowedOrigins.includes(origin)) {
-      callback(null, true);
-    } else {
-      callback(new Error('Not allowed by CORS'));
-    }
-  },
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: [
-    'Content-Type', 
-    'Authorization', 
-    'X-Requested-With',
-    'X-CSRF-Token',
-    'Accept',
-    'Origin'
-  ],
-  exposedHeaders: ['X-Request-Id', 'X-Rate-Limit-Remaining', 'X-Rate-Limit-Reset'],
-  maxAge: 86400 // 24 hours
 };
 
 /**

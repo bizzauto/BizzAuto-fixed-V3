@@ -9,19 +9,16 @@ import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
-import rateLimit from 'express-rate-limit';
 import winston from 'winston';
 import path from 'path';
 import { prisma } from './db.js';
 
 // Security imports
-import { 
-  globalRateLimiter, 
-  authRateLimiter, 
-  loginRateLimiter,
+import {
+  globalRateLimiter,
+  writeRateLimiter,
   uploadRateLimiter,
-  speedLimiter,
-  aiApiRateLimiter 
+  aiApiRateLimiter
 } from './middleware/rateLimiters.js';
 import { 
   securityHeaders, 
@@ -138,7 +135,6 @@ import aiOutreachRoutes from './routes/ai-outreach.js';
 import whiteLabelRoutes from './routes/white-label.js';
 import vcardRoutes from './routes/vcard.js';
 import websiteRoutes from './routes/websites.js';
-import surveyRoutes from './routes/surveys.js';
 import ssoRoutes from './routes/sso.js';
 import landingPagesRoutes from './routes/landing-pages.js';
 import customRolesRoutes from './routes/custom-roles.js';
@@ -165,28 +161,30 @@ const NODE_ENV = process.env.NODE_ENV || 'development';
 // connection_limit defaults to num_cpus * 2 + 1; pool_timeout controls wait time
 
 // Winston Logger with correlation ID support
+// Production logs go to stdout as JSON so they are captured by Docker/Coolify
+// log drivers and survive container redeploys (previously lost inside files).
 const logger = winston.createLogger({
-  level: 'info',
+  level: process.env.LOG_LEVEL || 'info',
   format: winston.format.combine(
     winston.format.timestamp(),
-    winston.format.json(),
-    winston.format.printf(({ timestamp, level, message, ...metadata }) => {
-      // Add correlation ID if available in metadata
-      const correlationId = metadata.correlationId || 'N/A';
-      return `${timestamp} ${level}: ${message} [correlationId: ${correlationId}]`;
-    })
+    winston.format.errors({ stack: true }),
+    NODE_ENV === 'production'
+      ? winston.format.json()
+      : winston.format.combine(
+          winston.format.colorize(),
+          winston.format.printf(({ timestamp, level, message, ...metadata }) => {
+            const correlationId = metadata.correlationId || 'N/A';
+            const extra = Object.keys(metadata).length > 0 ? ` ${JSON.stringify(metadata)}` : '';
+            return `${timestamp} ${level}: ${message} [correlationId: ${correlationId}]${extra}`;
+          })
+        )
   ),
   transports: [
-    new winston.transports.File({ filename: 'error.log', level: 'error' }),
-    new winston.transports.File({ filename: 'combined.log' }),
+    new winston.transports.Console({
+      handleExceptions: false,
+    }),
   ],
 });
-
-if (NODE_ENV !== 'production') {
-  logger.add(new winston.transports.Console({
-    format: winston.format.simple(),
-  }));
-}
 
 // Trust proxy — required when behind a reverse proxy (Nginx, Coolify, Cloudflare)
 // so that rate-limiter and req.ip use the real client IP from X-Forwarded-For
@@ -252,12 +250,11 @@ app.use(requestTimeout());
 
 // NEW: IP Blocking & Rate Limiting Middlewares
 app.use(ipBlockMiddleware);
-app.use(speedLimiter);
 
 // Request counting middleware — feeds /api/metrics with real traffic data
 app.use('/api', requestCounting);
 
-// NEW: AI API Rate Limiter (stricter for expensive calls)
+// NEW: AI API Rate Limiter (guards expensive calls, generous per-minute cap)
 app.use('/api/ai', aiApiRateLimiter);
 
 // NEW: Upload Rate Limiter
@@ -269,35 +266,17 @@ app.use('/api', auditMiddleware);
 // API Security Headers
 app.use('/api', apiSecurityHeaders);
 
-// Global API Rate Limiter (100 requests per 15 minutes per IP — matching rateLimiters.ts globalRateLimiter)
-// NOTE: This was previously 1000 req/15min which was 10x more permissive
-const globalApiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 100,
-  message: { success: false, error: 'Too many requests. Please try again later.' },
-  standardHeaders: true,
-  legacyHeaders: false,
-  validate: false,
-  skip: (req) => req.path.startsWith('/health'), // Skip health checks
-});
-app.use('/api', globalApiLimiter);
+// Global API Rate Limiter (Redis-backed when available; skips webhooks/health)
+app.use('/api', globalRateLimiter);
 
-// Stricter rate limiter for write/mutation endpoints (100 requests per 15 minutes per IP)
-const writeLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 100,
-  message: { success: false, error: 'Too many write requests. Please slow down.' },
-  standardHeaders: true,
-  legacyHeaders: false,
-  validate: false,
-});
-// Apply write limiter to high-risk mutation routes
+// Write/mutation limiter for high-volume business data routes
 const mutationRoutes = ['/contacts', '/campaigns', '/posts', '/documents', '/leads', '/workflows', '/email', '/sms-marketing'];
 app.use((req, res, next) => {
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
-    const isMutation = mutationRoutes.some(route => req.path.startsWith(route));
+    const pathWithoutApi = req.path.replace(/^\/api(?=\/|$)/, '');
+    const isMutation = mutationRoutes.some(route => pathWithoutApi.startsWith(route));
     if (isMutation) {
-      return writeLimiter(req, res, next);
+      return writeRateLimiter(req, res, next);
     }
   }
   next();
@@ -311,8 +290,7 @@ app.use((req, res, next) => {
 // Public store routes (no auth required)
 app.use('/api', storePublicRoutes);
 app.use('/api/public-booking', publicBookingRoutes);
-app.use('/api/auth', authRateLimiter);
-app.use('/api/auth/login', loginRateLimiter);
+// Per-route strict limiters (login/register/OTP/password-reset) live in auth.ts
 app.use('/api/auth', authRoutes);
 app.use('/api/user', authenticatedCsrf, userRoutes);
 app.use('/api/referrals', authenticatedCsrf, referralRoutes);
@@ -393,7 +371,6 @@ app.use('/api/outreach', aiOutreachRoutes);
 app.use('/api/wl', whiteLabelRoutes);
 app.use('/api/vcard', vcardRoutes);
 app.use('/api/websites', websiteRoutes);
-app.use('/api/surveys', surveyRoutes);
 app.use('/api/sso', ssoRoutes);
 app.use('/api/landing-pages', landingPagesRoutes);
 app.use('/api/custom-roles', customRolesRoutes);
@@ -501,17 +478,28 @@ app.get('/health/live', (req, res) => {
 app.get('/health/ready', async (req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
-    // Check Redis if enabled
-    const redisEnabled = process.env.REDIS_ENABLED === 'true';
-    if (redisEnabled) {
+
+    // Check Redis with a real PING when enabled
+    let redis: 'ok' | 'unavailable' | 'disabled' = 'disabled';
+    if (process.env.REDIS_ENABLED === 'true') {
+      redis = 'unavailable';
       try {
-        const { default: redisClient } = await import('./services/redis.service.js');
-        // redisClient may be null if not initialized — that's fine
+        const { getRedisClient, initRedis } = await import('./services/redis.service.js');
+        let client = getRedisClient();
+        if (!client) client = await initRedis();
+        if (client && (client as any).status === 'ready') {
+          const pong = await Promise.race([
+            client.ping(),
+            new Promise<string>((_, reject) => setTimeout(() => reject(new Error('Redis ping timeout')), 2000)),
+          ]);
+          if (pong === 'PONG') redis = 'ok';
+        }
       } catch {
-        // Redis import failed — non-critical, continue
+        redis = 'unavailable';
       }
     }
-    res.json({ status: 'ready', timestamp: new Date().toISOString() });
+
+    res.json({ status: 'ready', redis, timestamp: new Date().toISOString() });
   } catch {
     res.status(503).json({ status: 'not ready', timestamp: new Date().toISOString() });
   }

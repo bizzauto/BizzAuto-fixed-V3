@@ -16,6 +16,8 @@ const ENV_CHECKS: EnvCheck[] = [
   { name: 'JWT_SECRET', required: true, minLength: 32, disallowedValues: ['your-jwt-secret-min-32-chars-long', 'secret', 'change-me'] },
   { name: 'JWT_REFRESH_SECRET', required: true, minLength: 32, disallowedValues: ['your-jwt-secret-min-32-chars-long', 'secret', 'change-me'] },
   { name: 'ENCRYPTION_KEY', required: true, minLength: 64, disallowedValues: ['your-aes-256-encryption-key-64-hex-chars'] },
+  // Optional dedicated key for encrypted customer data; falls back to ENCRYPTION_KEY when unset.
+  { name: 'DATA_ENCRYPTION_KEY', required: false, minLength: 32 },
   { name: 'DATABASE_URL', required: true },
   { name: 'CORS_ORIGIN', required: false, disallowedValues: ['*'] },
   { name: 'SMTP_USER', required: false, productionOnly: true },

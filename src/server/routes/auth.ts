@@ -8,6 +8,7 @@ import speakeasy from 'speakeasy';
 import QRCode from 'qrcode';
 import { encrypt, decrypt } from '../utils/auth.js';
 import rateLimit from 'express-rate-limit';
+import { createHybridStore } from '../middleware/rate-limit-store.js';
 import { validate } from '../middleware/validate.js';
 import { registerSchema, loginSchema, changePasswordSchema } from '../validations/schemas.js';
 import { OAuth2Client } from 'google-auth-library';
@@ -22,10 +23,11 @@ const router = Router();
 
 const loginLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 5,
+  max: 20,
   message: { success: false, error: 'Too many login attempts. Please try again after a minute.' },
   standardHeaders: true,
   legacyHeaders: false,
+  store: createHybridStore('auth-login'),
 });
 
 const registerLimiter = rateLimit({
@@ -34,6 +36,7 @@ const registerLimiter = rateLimit({
   message: { success: false, error: 'Too many registration attempts. Please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
+  store: createHybridStore('auth-register'),
 });
 
 const forgotPasswordLimiter = rateLimit({
@@ -42,6 +45,7 @@ const forgotPasswordLimiter = rateLimit({
   message: { success: false, error: 'Too many password reset requests. Please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
+  store: createHybridStore('auth-forgot-password'),
 });
 
 const verifyOtpLimiter = rateLimit({
@@ -50,6 +54,7 @@ const verifyOtpLimiter = rateLimit({
   message: { success: false, error: 'Too many OTP verification attempts. Please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
+  store: createHybridStore('auth-verify-otp'),
 });
 
 const resetPasswordLimiter = rateLimit({
@@ -58,6 +63,7 @@ const resetPasswordLimiter = rateLimit({
   message: { success: false, error: 'Too many password reset attempts. Please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
+  store: createHybridStore('auth-reset-password'),
 });
 
 const socialAuthLimiter = rateLimit({
@@ -66,6 +72,7 @@ const socialAuthLimiter = rateLimit({
   message: { success: false, error: 'Too many authentication attempts. Please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
+  store: createHybridStore('auth-social'),
 });
 
 // Google OAuth Client for verifying ID tokens
@@ -1045,6 +1052,7 @@ const bootstrapLimiter = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
+  store: createHybridStore('auth-bootstrap'),
   message: { success: false, error: 'Too many bootstrap attempts. Try again later.' },
 });
 
