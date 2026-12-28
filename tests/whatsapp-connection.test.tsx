@@ -45,7 +45,7 @@ async function navigateToConnectView() {
 
 /** Helper: run through the full Meta QR connection sequence */
 function connectViaMetaQR() {
-  fireEvent.click(screen.getByText(/Simulate Scan/i));
+  fireEvent.click(screen.getByText(/Connect with Meta OAuth/i));
 }
 
 describe('WhatsAppModule - Connection Status Transitions', () => {
@@ -106,17 +106,17 @@ describe('WhatsAppModule - Connection Status Transitions', () => {
       expect(screen.getByText('Connect WhatsApp')).toBeInTheDocument();
     });
     expect(
-      screen.getByText(/Link your WhatsApp Business account to start messaging/i)
+      screen.getByText(/Connect with Meta Official API, Evolution API, or automatically with your number/i)
     ).toBeInTheDocument();
   });
 
   // ── disconnected ──
 
-  it('shows Simulate Scan & Connect button when disconnected', async () => {
+  it('shows Meta OAuth connect button when disconnected', async () => {
     renderWithRouter(<WhatsAppModule />);
     await navigateToConnectView();
 
-    expect(screen.getByText(/Simulate Scan/i)).toBeInTheDocument();
+    expect(screen.getByText(/Connect with Meta OAuth/i)).toBeInTheDocument();
   });
 
   it('shows error when connection API fails', async () => {
@@ -126,7 +126,7 @@ describe('WhatsAppModule - Connection Status Transitions', () => {
     renderWithRouter(<WhatsAppModule />);
     await navigateToConnectView();
 
-    fireEvent.click(screen.getByText(/Simulate Scan/i));
+    fireEvent.click(screen.getByText(/Connect with Meta OAuth/i));
 
     // Error should be displayed from the catch block
     await waitFor(() => {
@@ -347,10 +347,10 @@ describe('WhatsAppModule - Evolution API Mode', () => {
 
     await waitFor(() => {
       // Meta QR instructions must be visible again
-      expect(screen.getByText(/Link your WhatsApp Business account/i)).toBeInTheDocument();
+      expect(screen.getByText(/Connect with Meta Official API, Evolution API, or automatically with your number/i)).toBeInTheDocument();
     });
-    // Simulate Scan button must be back
-    expect(screen.getByText(/Simulate Scan/i)).toBeInTheDocument();
+    // Meta OAuth connect button must be back
+    expect(screen.getByText(/Connect with Meta OAuth/i)).toBeInTheDocument();
   });
 
   // ========================================================
@@ -365,7 +365,7 @@ describe('WhatsAppModule - Evolution API Mode', () => {
      *
      * Key behaviors:
      * - Evolution config persists in parent state (never cleared on mode switch)
-     * - Meta-specific elements (Simulate Scan, Refresh QR Code, QR code)
+     * - Meta-specific elements (Connect with Meta OAuth, Refresh QR Code, QR code)
      *   are only visible in Meta mode
      * - Evolution-specific elements (Configured badge, Connect & Get QR Code,
      *   What is Evolution API?) are only visible in Evolution mode
@@ -402,7 +402,7 @@ describe('WhatsAppModule - Evolution API Mode', () => {
       // ── Switch to Meta mode ──
       fireEvent.click(screen.getByText('Meta Official API'));
       await waitFor(() => {
-        expect(screen.getByText(/Link your WhatsApp Business account/i)).toBeInTheDocument();
+        expect(screen.getByText(/Connect with Meta Official API, Evolution API, or automatically with your number/i)).toBeInTheDocument();
       });
 
       // Evolution-specific elements must NOT be visible in Meta mode
@@ -410,7 +410,7 @@ describe('WhatsAppModule - Evolution API Mode', () => {
       expect(screen.queryByText(/What is Evolution API\?/i)).not.toBeInTheDocument();
 
       // Meta-specific elements must be visible
-      expect(screen.getByText(/Simulate Scan/i)).toBeInTheDocument();
+      expect(screen.getByText(/Connect with Meta OAuth/i)).toBeInTheDocument();
       expect(screen.getByText(/How to connect/i)).toBeInTheDocument();
 
       // ── Switch back to Evolution mode ──
@@ -424,7 +424,7 @@ describe('WhatsAppModule - Evolution API Mode', () => {
       expect(screen.getByText('Connect & Get QR Code')).toBeInTheDocument();
 
       // Meta-specific elements must NOT be visible
-      expect(screen.queryByText(/Simulate Scan/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Connect with Meta OAuth/i)).not.toBeInTheDocument();
       expect(screen.queryByText(/How to connect/i)).not.toBeInTheDocument();
     });
 
@@ -451,7 +451,7 @@ describe('WhatsAppModule - Evolution API Mode', () => {
       // ── Switch to Meta mode ──
       fireEvent.click(screen.getByText('Meta Official API'));
       await waitFor(() => {
-        expect(screen.getByText(/Link your WhatsApp Business account/i)).toBeInTheDocument();
+        expect(screen.getByText(/Connect with Meta Official API, Evolution API, or automatically with your number/i)).toBeInTheDocument();
       });
 
       // Evolution form fields must NOT be visible in Meta mode
@@ -478,7 +478,7 @@ describe('WhatsAppModule - Evolution API Mode', () => {
 
       // Nav shows Connected
       await waitFor(() => {
-        expect(screen.getByText(/Connected/)).toBeInTheDocument();
+        expect(screen.getAllByText(/Connected/).length).toBeGreaterThan(0);
       });
 
       // Navigate to Connection tab to see connected screen
@@ -491,8 +491,10 @@ describe('WhatsAppModule - Evolution API Mode', () => {
       expect(screen.getByText(/Disconnect WhatsApp/)).toBeInTheDocument();
 
       // Mode-specific elements must NOT appear in the connected screen
-      expect(screen.queryByText(/Evolution API/)).not.toBeInTheDocument();
-      expect(screen.queryByText(/Simulate Scan/i)).not.toBeInTheDocument();
+      expect(screen.queryByText('Evolution API Configured')).not.toBeInTheDocument();
+      expect(screen.queryByText(/What is Evolution API\?/i)).not.toBeInTheDocument();
+      expect(screen.queryByText('Configure Evolution API')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Connect with Meta OAuth/i)).not.toBeInTheDocument();
       expect(screen.queryByText(/How to connect/i)).not.toBeInTheDocument();
       expect(screen.queryByText(/Connect & Get QR Code/i)).not.toBeInTheDocument();
       expect(screen.queryByText('Refresh QR Code')).not.toBeInTheDocument();
@@ -526,7 +528,7 @@ describe('WhatsAppModule - Evolution API Mode', () => {
       // ── Switch to Meta ──
       fireEvent.click(screen.getByText('Meta Official API'));
       await waitFor(() => {
-        expect(screen.getByText(/Link your WhatsApp Business account/i)).toBeInTheDocument();
+        expect(screen.getByText(/Connect with Meta Official API, Evolution API, or automatically with your number/i)).toBeInTheDocument();
       });
 
       // Evolution-specific content must not leak into Meta mode
@@ -535,7 +537,7 @@ describe('WhatsAppModule - Evolution API Mode', () => {
       expect(screen.queryByText('Connect & Get QR Code')).not.toBeInTheDocument();
 
       // Meta content must show
-      expect(screen.getByText(/Simulate Scan/i)).toBeInTheDocument();
+      expect(screen.getByText(/Connect with Meta OAuth/i)).toBeInTheDocument();
       expect(screen.getByText('Refresh QR Code')).toBeInTheDocument();
       expect(screen.getByText(/How to connect/i)).toBeInTheDocument();
     });
@@ -555,7 +557,7 @@ describe('WhatsAppModule - Evolution API Mode', () => {
       // ── Switch to Meta mode ──
       fireEvent.click(screen.getByText('Meta Official API'));
       await waitFor(() => {
-        expect(screen.getByText(/Link your WhatsApp Business account/i)).toBeInTheDocument();
+        expect(screen.getByText(/Connect with Meta Official API, Evolution API, or automatically with your number/i)).toBeInTheDocument();
       });
 
       // ── Switch back to Evolution mode ──
@@ -565,7 +567,7 @@ describe('WhatsAppModule - Evolution API Mode', () => {
       });
 
       // Meta elements must NOT leak into Evolution mode
-      expect(screen.queryByText(/Simulate Scan/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Connect with Meta OAuth/i)).not.toBeInTheDocument();
       expect(screen.queryByText(/How to connect/i)).not.toBeInTheDocument();
       expect(screen.queryByText('Refresh QR Code')).not.toBeInTheDocument();
 
@@ -649,7 +651,7 @@ describe('WhatsAppModule - Evolution API Mode', () => {
 
       // Wait for the mount-time getConfig/getStatus to resolve
       await waitFor(() => {
-        expect(screen.getByText(/Connected/)).toBeInTheDocument();
+        expect(screen.getAllByText(/Connected/).length).toBeGreaterThan(0);
       });
 
       // Navigate to Connection tab to see the connected screen
@@ -669,7 +671,7 @@ describe('WhatsAppModule - Evolution API Mode', () => {
       renderWithRouter(<WhatsAppModule />);
 
       await waitFor(() => {
-        expect(screen.getByText(/Connected/)).toBeInTheDocument();
+        expect(screen.getAllByText(/Connected/).length).toBeGreaterThan(0);
       });
 
       // Navigate to Connection tab to see connected screen
@@ -700,7 +702,7 @@ describe('WhatsAppModule - Evolution API Mode', () => {
       renderWithRouter(<WhatsAppModule />);
 
       await waitFor(() => {
-        expect(screen.getByText(/Connected/)).toBeInTheDocument();
+        expect(screen.getAllByText(/Connected/).length).toBeGreaterThan(0);
       });
 
       fireEvent.click(screen.getByText('Connection'));
@@ -723,7 +725,7 @@ describe('WhatsAppModule - Evolution API Mode', () => {
       renderWithRouter(<WhatsAppModule />);
 
       await waitFor(() => {
-        expect(screen.getByText(/Connected/)).toBeInTheDocument();
+        expect(screen.getAllByText(/Connected/).length).toBeGreaterThan(0);
       });
 
       fireEvent.click(screen.getByText('Connection'));
@@ -748,7 +750,7 @@ describe('WhatsAppModule - Evolution API Mode', () => {
       renderWithRouter(<WhatsAppModule />);
 
       await waitFor(() => {
-        expect(screen.getByText(/Connected/)).toBeInTheDocument();
+        expect(screen.getAllByText(/Connected/).length).toBeGreaterThan(0);
       });
 
       fireEvent.click(screen.getByText('Connection'));
@@ -950,7 +952,7 @@ describe('WhatsAppModule - Evolution API Mode', () => {
 
       // Mount-time check should detect 'open' and auto-connect
       await waitFor(() => {
-        expect(screen.getByText(/Connected/)).toBeInTheDocument();
+        expect(screen.getAllByText(/Connected/).length).toBeGreaterThan(0);
       });
 
       // Navigate to Connection tab to verify full connected UI

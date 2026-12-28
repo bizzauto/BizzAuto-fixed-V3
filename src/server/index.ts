@@ -190,8 +190,21 @@ const logger = winston.createLogger({
 // so that rate-limiter and req.ip use the real client IP from X-Forwarded-For
 app.set('trust proxy', 1);
 
+// Comma-separated allow-list so multiple frontend domains can be configured safely.
+const allowedOrigins = new Set(
+  (process.env.CORS_ORIGIN || 'https://bizzautoai.com')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean)
+);
+
 app.use(cors({
-  origin: process.env.CORS_ORIGIN || 'https://bizzautoai.com',
+  origin: (origin, callback) => {
+    // Allow same-origin requests and server-to-server webhooks (no Origin header).
+    if (!origin) return callback(null, true);
+    const normalized = origin.trim().replace(/\/+$/, '');
+    return callback(null, allowedOrigins.has(normalized));
+  },
   credentials: true,
 }));
 app.use(compression());
@@ -199,13 +212,34 @@ app.use(morgan(':method :url :status :response-time ms :req[host] :user-agent', 
   stream: { write: (message) => logger.info(message.trim()) },
 }));
 // Capture raw body for webhook signature verification (used by Razorpay, etc.)
-app.use(express.json({
-  limit: '10mb',
-  verify: (req: any, _res, buf) => {
-    req.rawBody = buf.toString();
-  },
-}));
-app.use(express.urlencoded({ extended: false, limit: '10mb' }));
+const captureRawBody = (req: any, _res: any, buf: Buffer) => {
+  req.rawBody = buf.toString();
+};
+// Default JSON bodies are capped at 2mb. Routes that legitimately carry base64
+// images/documents get a separate, larger parser mounted before the global one.
+const parseJson = express.json({ limit: '2mb', verify: captureRawBody });
+const parseLargeJson = express.json({ limit: '10mb', verify: captureRawBody });
+app.use([
+  '/api/ai',
+  '/api/settings',
+  '/api/business',
+  '/api/agency',
+  '/api/wl',
+  '/api/ecommerce',
+  '/api/store-customize',
+  '/api/store-features',
+  '/api/ca-copilot',
+  '/api/documents',
+  '/api/posters',
+  '/api/posts',
+  '/api/whatsapp',
+  '/api/unofficial-whatsapp',
+  '/api/instagram',
+  '/api/contacts',
+  '/api/leads',
+], parseLargeJson);
+app.use(parseJson);
+app.use(express.urlencoded({ extended: false, limit: '2mb' }));
 app.use(cookieParser());
 
 // Additional security headers

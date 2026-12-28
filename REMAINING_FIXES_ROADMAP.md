@@ -7,7 +7,7 @@ Critical (`db22d71`) and High (`d2c7e30`) audit fixes are deployed and verified 
 the remaining Medium/Low + infrastructure items. It is written so another agent can
 pick up each item independently without re-reading the full history.
 
-## Already done in the follow-up batch (commit pending after `d2c7e30`)
+## Already done in the follow-up batches (`bab2e9c` + current tests/CI batch)
 
 - Fixed `src/server/services/redis.service.ts` shutdown (`destroy()` → `disconnect()` for ioredis).
 - Fixed server typecheck errors in `src/server/routes/indiamart-email.ts` (`simpleParser(stream as any)`).
@@ -19,6 +19,16 @@ pick up each item independently without re-reading the full history.
   - `tests/whatsapp-send-router.test.ts` (`meta_configured` → `preferred_meta`)
   - `tests/evolution-api.service.test.ts` (encrypted API key in saved config)
   - `tests/auth-e2e.test.ts` (`OWNER` → `USER` registration role, `/// <reference types="jest" />`)
+  - `tests/whatsapp-connection.test.tsx` and `tests/feature-pages-core.test.tsx` updated to the
+    current Meta OAuth / Evolution connection UI and CRM header. All 22 suites / 451 tests pass.
+- Added `src/types/nodemailer.d.ts` (no official types installed) so `tsconfig.jest.json` is clean.
+- Bounded request bodies: global JSON/urlencoded limit is now `2mb`; routes that legitimately
+  carry base64 images/documents (AI, settings, business, agency, white-label, ecommerce, store,
+  CA copilot, documents, posters, posts, WhatsApp, Instagram, contacts, leads) use a separate
+  `10mb` JSON parser mounted before the global one.
+- `CORS_ORIGIN` now supports a comma-separated allow-list (exact origin match, trailing slash
+  normalized); requests without an `Origin` header (same-origin/webhooks) remain allowed.
+- Standardized `.github/workflows/ci-cd.yml` on Node 22 to match `ci.yml`, `deploy.yml`, and Dockerfile.
 - Repo hygiene: untracked debug logs/build output/screenshots/temp scripts
   (`build-output*.txt`, `output.txt`, `test-output.txt`, `err.txt`, `gen-*.txt`,
   screenshots, `coolify_response.html`, `data.sql`, `temp_vps_key_clean`, etc.)
@@ -62,16 +72,7 @@ pick up each item independently without re-reading the full history.
 
 ### P2 — Code quality / medium findings
 
-6. **Remaining failing frontend Jest suites (make CI green)**
-   - `tests/whatsapp-connection.test.tsx`: 15 failures — outdated copy/steps
-     (`Link your WhatsApp Business account...`, `Simulate Scan`) vs current connection UI.
-   - `tests/feature-pages-core.test.tsx`: 3 failures — outdated labels (`CRM Suite`,
-     old WhatsApp panel text).
-   - Action: read the current components, update tests to real behavior/ARIA roles
-     (or fix actual copy regression if the old copy was intentional).
-   - Acceptance: `npm run test:ci` passes locally and in GitHub Actions CI.
-
-7. **TLS certificate verification disabled in several places**
+6. **TLS certificate verification disabled in several places**
    - Files using `rejectUnauthorized: false`:
      - `src/server/services/email.service.ts` (SMTP, two transports)
      - `src/server/services/email-lead.service.ts`
@@ -86,7 +87,7 @@ pick up each item independently without re-reading the full history.
    - Acceptance: email send, IndiaMART email sync, and n8n automation still work;
      default env verifies TLS.
 
-8. **Dependency vulnerabilities (`npm audit --omit=dev`)**
+7. **Dependency vulnerabilities (`npm audit --omit=dev`)**
    - Remaining: 12 prod advisories (6 high, 6 moderate) requiring major upgrades:
      `sharp`, `zod` (v4), `exceljs`, `xlsx` (no patched 0.18.x — replace or use
      official CDN build), `bullmq`.
@@ -95,28 +96,13 @@ pick up each item independently without re-reading the full history.
      Zod validation, Excel export/import, queues/workers).
    - Do NOT bulk-upgrade in one deploy.
 
-9. **Bounded request body limits**
-   - `src/server/index.ts` uses `express.json({ limit: '10mb' })` globally.
-   - Reduce to e.g. `2mb` and mount a larger limit only on routes that need it
-     (poster/image/upload endpoints). Verify frontend payloads before deploy.
-
-10. **CORS origins list support**
-    - `src/server/index.ts` currently uses a single `CORS_ORIGIN` string.
-    - Support comma-separated values with a callback (`origin.split(',')...`), keeping
-      `credentials: true` and rejecting unknown origins. Verify Google/Razorpay webhooks
-      are server-to-server and unaffected.
-
 ### P3 — Low / housekeeping
 
-11. **Node version in GitHub workflows**
-    - `ci.yml` uses Node 22, `ci-cd.yml` uses Node 20 (GitHub emitted Node 20 deprecation
-      warnings). Standardize on Node 22 to match Dockerfile.
+8. **Backup verification**
+   - Confirm encrypted Google Drive DB backup sidecar is running; perform a test
+     restore from the latest dump into a scratch DB before relying on it.
 
-12. **Backup verification**
-    - Confirm encrypted Google Drive DB backup sidecar is running; perform a test
-      restore from the latest dump into a scratch DB before relying on it.
-
-13. **Remaining one-off scripts / docs**
+9. **Remaining one-off scripts / docs**
     - `scripts/fix-*.cjs`, `fix-*.cjs`, etc. are historical patch scripts; remove or
       move to `scripts/archive/` once no longer needed.
     - Root has many older setup guides; keep one canonical deployment doc and archive

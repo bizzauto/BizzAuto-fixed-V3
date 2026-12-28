@@ -50,17 +50,27 @@ describe('CRMPage', () => {
   it('renders the CRM page header', async () => {
     renderWithRouter(<CRMPage />);
     await waitFor(() => {
-      expect(screen.getByText('CRM Suite')).toBeInTheDocument();
+      expect(screen.getByText('Sales Command Center')).toBeInTheDocument();
     });
   });
 
-  it('displays contacts from demo data', async () => {
+  it('displays contacts returned by the API', async () => {
+    (contactsAPI.list as jest.Mock).mockResolvedValue({
+      success: true,
+      data: {
+        contacts: [
+          { id: 'c1', name: 'Rahul Sharma', avatar: 'RS', company: 'Acme', source: 'whatsapp', dealValue: 50000, leadScore: 'hot' },
+          { id: 'c2', name: 'Priya Patel', avatar: 'PP', company: 'Beta', source: 'whatsapp', dealValue: 25000, leadScore: 'warm' },
+        ],
+      },
+    });
+
     renderWithRouter(<CRMPage />);
     // CRMPage is a large component (100K+ chars) with 6 async API calls in useEffect.
-    // Even with mocked APIs, rendering the full component tree in jsdom is slow.
-    // Wait for CRM Suite header to appear (indicates loading finished)
-    await screen.findByText('CRM Suite', {}, { timeout: 30000 });
-    // Now check contacts rendered - 'RS' appears in both AI lead widget and contacts table
+    // Wait for the header to appear (indicates loading finished)
+    await screen.findByText('Sales Command Center', {}, { timeout: 30000 });
+    expect(screen.getByText('Rahul Sharma')).toBeInTheDocument();
+    expect(screen.getByText('Priya Patel')).toBeInTheDocument();
     expect(screen.getAllByText('RS').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('PP')).toBeInTheDocument();
   }, 30000);
@@ -118,6 +128,8 @@ describe('WhatsAppModule', () => {
     await waitFor(() => {
       expect(screen.getByText('Connect WhatsApp')).toBeInTheDocument();
     });
-    expect(screen.getByText(/Link your WhatsApp Business account to start messaging/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Connect with Meta Official API, Evolution API, or automatically with your number/i)
+    ).toBeInTheDocument();
   });
 });
