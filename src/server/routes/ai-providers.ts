@@ -42,7 +42,7 @@ router.get('/', authenticatedCsrf, async (req: any, res: Response) => {
 });
 
 // POST /api/ai/providers/:provider/test — re-test a saved key
-router.post('/:provider/test', authenticatedCsrf, requireRole('OWNER', 'ADMIN'), async (req: any, res: Response) => {
+router.post('/:provider/test', authenticatedCsrf, requireRole('OWNER', 'ADMIN', 'USER'), async (req: any, res: Response) => {
   try {
     const provider = String(req.params.provider || '').toLowerCase();
     if (!PROVIDERS[provider as keyof typeof PROVIDERS]) {
@@ -82,7 +82,7 @@ router.post('/:provider/test', authenticatedCsrf, requireRole('OWNER', 'ADMIN'),
 });
 
 // POST /api/ai/providers/:provider — test first, persist only on success
-router.post('/:provider', authenticatedCsrf, requireRole('OWNER', 'ADMIN'), async (req: any, res: Response) => {
+router.post('/:provider', authenticatedCsrf, requireRole('OWNER', 'ADMIN', 'USER'), async (req: any, res: Response) => {
   try {
     const provider = String(req.params.provider || '').toLowerCase();
     if (!PROVIDERS[provider as keyof typeof PROVIDERS]) {
@@ -133,7 +133,7 @@ router.post('/:provider', authenticatedCsrf, requireRole('OWNER', 'ADMIN'), asyn
 });
 
 // DELETE /api/ai/providers/:provider — idempotent
-router.delete('/:provider', authenticatedCsrf, requireRole('OWNER', 'ADMIN'), async (req: any, res: Response) => {
+router.delete('/:provider', authenticatedCsrf, requireRole('OWNER', 'ADMIN', 'USER'), async (req: any, res: Response) => {
   try {
     const provider = String(req.params.provider || '').toLowerCase();
     if (!PROVIDERS[provider as keyof typeof PROVIDERS]) {
