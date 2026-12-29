@@ -171,7 +171,21 @@ async function callOpenAICompatible(
   }
 
   const data = response.data;
-  const text = data?.choices?.[0]?.message?.content;
+  const choice = data?.choices?.[0];
+  let text = choice?.message?.content;
+  // Some reasoning models (DeepSeek-R1, etc.) put the answer in reasoning_content
+  // and leave content empty/null. Fall back gracefully.
+  if (typeof text !== 'string' || !text.trim()) {
+    const reasoning =
+      choice?.message?.reasoning_content ||
+      choice?.message?.reasoning ||
+      choice?.text ||
+      data?.output ||
+      data?.response;
+    if (typeof reasoning === 'string' && reasoning.trim()) {
+      text = reasoning;
+    }
+  }
   if (typeof text !== 'string' || !text.trim()) {
     throw new ProviderCallError('Provider returned no content');
   }
@@ -214,8 +228,8 @@ export async function testProviderKey(
       meta.baseUrl,
       apiKey.trim(),
       targetModel,
-      [{ role: 'user', content: 'Reply with exactly: OK' }],
-      { maxTokens: 5, temperature: 0 }
+      [{ role: 'user', content: 'Say OK in one word.' }],
+      { maxTokens: 30, temperature: 0 }
     );
     return { success: true, model: targetModel, latencyMs: Date.now() - started };
   } catch (error: any) {
