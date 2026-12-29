@@ -1,6 +1,7 @@
 import OpenAI from 'openai';
 import axios from 'axios';
 import { prisma } from '../db.js';
+import { completeWithUserKey, hasActiveProviderKey } from './ai-provider.service.js';
 
 // AI Provider Configuration — lazy init to avoid crash when env vars are missing
 
@@ -389,6 +390,42 @@ export class AIService {
     } catch (error) {
       console.error('[AI] Credit check failed:', error);
       return false;
+    }
+  }
+
+  /**
+   * Generate using the business's saved BYOK key when present.
+   * - Saved key works → use it (no platform credits consumed).
+   * - Saved key fails → throw a clear error (no silent platform fallback).
+   * - No saved key → existing platform path via generateText().
+   */
+  static async generateTextForBusiness(
+    businessId: string,
+    messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
+    options: { maxTokens?: number; temperature?: number; model?: string } = {}
+  ): Promise<string> {
+    const prompt = messages
+      .map((m) => `${m.role.toUpperCase()}:\n${m.content}`)
+      .join('\n\n');
+
+    if (!(await hasActiveProviderKey(businessId))) {
+      return this.generateText(prompt, {
+        maxTokens: options.maxTokens,
+        temperature: options.temperature,
+      });
+    }
+
+    try {
+      return await completeWithUserKey(businessId, messages, options);
+    } catch (error: any) {
+      if (error?.message === 'NO_USER_KEY') {
+        // Key removed between the check and the call — use the platform path.
+        return this.generateText(prompt, {
+          maxTokens: options.maxTokens,
+          temperature: options.temperature,
+        });
+      }
+      throw error;
     }
   }
 }

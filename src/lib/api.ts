@@ -295,6 +295,15 @@ export const aiAPI = {
     apiClient.post('/ai/content-calendar', data),
 };
 
+// BYOK AI provider keys (customer-owned keys — masked only)
+export const aiProvidersAPI = {
+  list: () => apiClient.get('/ai/providers'),
+  save: (provider: string, data: { key: string; defaultModel?: string; baseUrl?: string }) =>
+    apiClient.post(`/ai/providers/${provider}`, data),
+  test: (provider: string) => apiClient.post(`/ai/providers/${provider}/test`),
+  remove: (provider: string) => apiClient.delete(`/ai/providers/${provider}`),
+};
+
 // Analytics API
 export const analyticsAPI = {
   dashboard: (params?: any) => apiClient.get('/analytics/dashboard', { params }),

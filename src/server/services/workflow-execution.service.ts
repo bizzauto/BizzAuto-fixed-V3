@@ -175,7 +175,7 @@ async function executeNode(
           { role: 'user' as const, content: incomingMessage },
         ];
 
-        const response = await (AIService as any).generateText(messages, { maxTokens: 500 });
+        const response = await AIService.generateTextForBusiness(ctx.businessId, messages, { maxTokens: 500 });
 
         // Send via WhatsApp if phone available
         if (phone && response) {

@@ -233,12 +233,16 @@ async function generateAIResponse(
 ): Promise<string | null> {
   try {
     const { AIService } = await import('./ai.service.js');
+    const { hasActiveProviderKey } = await import('./ai-provider.service.js');
 
-    const hasCredits = await AIService.checkCredits(businessId);
-    if (!hasCredits) {
-      return 'Thank you for your message. Our team will get back to you shortly.';
+    // BYOK keys don't consume platform credits. Only spend credits on the platform path.
+    if (!(await hasActiveProviderKey(businessId))) {
+      const hasCredits = await AIService.checkCredits(businessId);
+      if (!hasCredits) {
+        return 'Thank you for your message. Our team will get back to you shortly.';
+      }
+      await AIService.useCredit(businessId, 1);
     }
-    await AIService.useCredit(businessId, 1);
 
     const business = await prisma.business.findUnique({ where: { id: businessId } });
     const tone = autopilot?.aiTone || 'professional';
@@ -270,7 +274,7 @@ async function generateAIResponse(
       { role: 'user' as const, content: messageText },
     ];
 
-    const response = await (AIService as any).generateText(messages, { maxTokens: 300 });
+    const response = await AIService.generateTextForBusiness(businessId, messages, { maxTokens: 300 });
     return response;
   } catch (err: any) {
     console.error('[AutoReply] AI generation failed:', err.message);
