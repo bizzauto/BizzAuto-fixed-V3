@@ -536,6 +536,7 @@ export async function posterImageWithUserKey(
         .replace(/```[a-z]*|```/g, '')
         .replace(/\*\*|__|~/g, '')
         .replace(/^here'?s[^.]*\.\s*/i, '')
+        .replace(/^the user (wants|asks|requested|needs|prefers)[^.]*\.\s*/i, '')
         .replace(/^(final|revised|optimized)?\s*(image\s*)?prompt\s*:\s*/i, '')
         .replace(/^\s*\d+[.)]\s+/gm, '')
         .replace(/^[-*]\s+/gm, '')
@@ -550,7 +551,14 @@ export async function posterImageWithUserKey(
         .trim();
       // Keep it short — the free image renderer (Pollinations) 429s on long prompts
       if (ascii) {
-        return { enhancedPrompt: ascii.slice(0, 220).replace(/[,;\s]+$/, ''), source: `byok-${cfg.provider}-prompt` };
+        // Safety net: free chat models sometimes echo the task instead of following
+        // it ("The user wants a concise AI image-generation prompt describing...").
+        // If meta-still-left, skip enhancement — caller uses the user's original prompt.
+        const metaLeft = /image-generation prompt|prompt describing|thinking process|user (wants|asks|requests)/i.test(ascii);
+        if (!metaLeft) {
+          return { enhancedPrompt: ascii.slice(0, 220).replace(/[,;\s]+$/, ''), source: `byok-${cfg.provider}-prompt` };
+        }
+        console.warn('[BYOK] poster prompt enhancement returned meta text, using original prompt');
       }
     }
   } catch (e: any) {
