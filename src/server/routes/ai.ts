@@ -1,11 +1,25 @@
 import { prisma } from '../db.js';
 import { authenticate } from '../middleware/auth.js';
 import { AIService } from '../services/ai.service.js';
-import { hasActiveProviderKey, completeWithUserKey } from '../services/ai-provider.service.js';
+import { hasActiveProviderKey, completeWithUserKey, getAiConnectionStatus } from '../services/ai-provider.service.js';
 import axios from 'axios';
 import express, { Request, Response } from 'express';
 
 const router = express.Router();
+
+/**
+ * Masked AI connection status — which key (BYOK or platform) is serving AI
+ * requests for this business. Never returns key material.
+ */
+router.get('/status', authenticate, async (req: any, res: any) => {
+  try {
+    const status = await getAiConnectionStatus(req.user.businessId);
+    res.json({ success: true, data: status });
+  } catch (error) {
+    console.error('AI status error:', error);
+    res.status(500).json({ success: false, error: 'Failed to get AI status' });
+  }
+});
 
 /**
  * Generate text using BYOK key if available, otherwise fall back to platform.

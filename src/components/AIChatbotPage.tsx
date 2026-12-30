@@ -1,6 +1,16 @@
-﻿import React, { useState, useRef, useEffect } from 'react';
-import { Send, Bot, User, Sparkles, Trash2, Copy, CheckCircle, Mic, MicOff, Volume2, VolumeX, AlertCircle } from 'lucide-react';
-import { aiAPI } from '../lib/api';
+﻿import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { Send, Bot, User, Sparkles, Trash2, Copy, CheckCircle, Mic, MicOff, Volume2, VolumeX, AlertCircle, Loader2, Zap, XCircle } from 'lucide-react';
+import { aiAPI, aiProvidersAPI } from '../lib/api';
+import { useAuthStore } from '../lib/authStore';
+
+interface AiStatus {
+  connected: boolean;
+  source: 'byok' | 'platform' | 'none';
+  byok: { provider: string; keyHint: string | null; defaultModel: string | null; lastValidatedAt: string | null } | null;
+  platformConfigured: { openrouter: boolean; nvidia: boolean; grok: boolean };
+}
+
+const PROVIDER_LABELS: Record<string, string> = { groq: 'Groq', nvidia: 'NVIDIA NIM', openrouter: 'OpenRouter' };
 
 interface Message { id: string; role: 'user' | 'assistant'; content: string; timestamp: string; error?: boolean; }
 
@@ -16,6 +26,40 @@ const AIChatbotPage: React.FC = () => {
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const { isDemoMode } = useAuthStore();
+  const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
+  const [aiTesting, setAiTesting] = useState(false);
+  const [aiTestMsg, setAiTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // AI connection status load karo (masked — key kabhi return nahi hoti)
+  const loadAiStatus = useCallback(async () => {
+    if (isDemoMode) return;
+    try {
+      const res = await aiAPI.status();
+      if (res.data?.success) setAiStatus(res.data.data as AiStatus);
+    } catch (err) {
+      console.error('Failed to load AI status:', err);
+    }
+  }, [isDemoMode]);
+
+  useEffect(() => { loadAiStatus(); }, [loadAiStatus]);
+
+  const testAiConnection = async () => {
+    const provider = aiStatus?.byok?.provider;
+    if (!provider) return;
+    setAiTesting(true);
+    setAiTestMsg(null);
+    try {
+      const res = await aiProvidersAPI.test(provider);
+      const latency = res.data?.data?.latencyMs;
+      setAiTestMsg({ ok: true, text: `${PROVIDER_LABELS[provider] || provider} key working — test response ${latency ? `(${latency}ms)` : ''}` });
+      await loadAiStatus();
+    } catch (err: any) {
+      setAiTestMsg({ ok: false, text: err?.response?.data?.error || err?.message || 'Key test failed' });
+    } finally {
+      setAiTesting(false);
+    }
+  };
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
@@ -86,10 +130,30 @@ const AIChatbotPage: React.FC = () => {
           </div>
           <div>
             <h2 className="font-semibold text-gray-900 dark:text-white">BizzAuto AI Assistant</h2>
+            {!isDemoMode && (
             <div className="flex items-center gap-1.5">
-              <span className="w-2 h-2 bg-green-500 rounded-full pulse-dot" />
-              <span className="text-xs text-green-600 dark:text-green-400">Online — AI Powered</span>
+              {!aiStatus ? (
+                <>
+                  <span className="w-2 h-2 bg-gray-400 rounded-full" />
+                  <span className="text-xs text-gray-500 dark:text-gray-400">Checking AI connection...</span>
+                </>
+              ) : aiStatus.connected ? (
+                <>
+                  <span className="w-2 h-2 bg-green-500 rounded-full pulse-dot" />
+                  <span className="text-xs text-green-600 dark:text-green-400">
+                    {aiStatus.source === 'byok' && aiStatus.byok
+                      ? `Connected — ${PROVIDER_LABELS[aiStatus.byok.provider] || aiStatus.byok.provider} key ${aiStatus.byok.keyHint || ''}`
+                      : 'Connected — Platform AI'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="w-2 h-2 bg-red-500 rounded-full" />
+                  <span className="text-xs text-red-600 dark:text-red-400">AI not connected</span>
+                </>
+              )}
             </div>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -101,6 +165,43 @@ const AIChatbotPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Durable AI connection status banner */}
+      {aiStatus && (
+        <div className={`px-4 sm:px-5 md:px-6 py-2.5 border-b text-sm ${aiStatus.connected ? 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800' : 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800'}`}>
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className={`flex items-center gap-2 ${aiStatus.connected ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'}`}>
+              {aiStatus.connected ? <CheckCircle size={16} className="shrink-0" /> : <XCircle size={16} className="shrink-0" />}
+              <span className="text-xs sm:text-sm">
+                {aiStatus.connected ? (
+                  aiStatus.source === 'byok' && aiStatus.byok ? (
+                    <>AI connected — aapki saved <strong>{PROVIDER_LABELS[aiStatus.byok.provider] || aiStatus.byok.provider}</strong> key {aiStatus.byok.keyHint || ''} se. Chatbot, captions aur poster generation sab isi key se honge{aiStatus.byok.lastValidatedAt ? ` (last tested ${new Date(aiStatus.byok.lastValidatedAt).toLocaleString()})` : ''}.</>
+                  ) : (
+                    <>AI connected — platform keys se (OpenRouter{aiStatus.platformConfigured?.nvidia ? ', Nvidia' : ''}). Apni key add karna ho toh Settings → AI Keys use karein.</>
+                  )
+                ) : (
+                  <>AI connected nahi hai — Settings → AI Keys me apni free API key add karein (Groq / NVIDIA NIM / OpenRouter).</>
+                )}
+                {aiTestMsg && (
+                  <span className={`ml-2 font-medium ${aiTestMsg.ok ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                    {aiTestMsg.ok ? '✓' : '✗'} {aiTestMsg.text}
+                  </span>
+                )}
+              </span>
+            </div>
+            {aiStatus.source === 'byok' && aiStatus.byok && (
+              <button
+                onClick={testAiConnection}
+                disabled={aiTesting}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white dark:bg-gray-800 border border-green-300 dark:border-green-700 text-green-700 dark:text-green-300 rounded-lg hover:bg-green-100 dark:hover:bg-green-900/40 transition-colors disabled:opacity-50 shrink-0"
+              >
+                {aiTesting ? <Loader2 size={12} className="animate-spin" /> : <Zap size={12} />}
+                {aiTesting ? 'Testing...' : 'Test Connection'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Messages */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-5 md:p-6 space-y-4 bg-gradient-to-b from-gray-50 to-white dark:from-gray-900 dark:to-gray-800">

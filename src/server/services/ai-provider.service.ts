@@ -410,3 +410,127 @@ export async function completeWithUserKey(
     throw error;
   }
 }
+
+// ------------------- Connection status (masked, never the key) ---------------------
+
+export interface AiConnectionStatus {
+  connected: boolean;
+  source: 'byok' | 'platform' | 'none';
+  byok: {
+    provider: string;
+    keyHint: string | null;
+    defaultModel: string | null;
+    lastValidatedAt: string | null;
+  } | null;
+  platformConfigured: { openrouter: boolean; nvidia: boolean; grok: boolean };
+}
+
+function envKeySet(name: string): boolean {
+  const v = process.env[name];
+  return Boolean(v && v.trim() && !v.startsWith('your_'));
+}
+
+/**
+ * Masked AI connection status for a business — used by the AI chatbot page to
+ * show a durable "AI connected via your key / platform / not configured" state.
+ * Never includes the key itself.
+ */
+export async function getAiConnectionStatus(businessId: string): Promise<AiConnectionStatus> {
+  const platformConfigured = {
+    openrouter: envKeySet('OPENROUTER_API_KEY'),
+    nvidia: envKeySet('NVIDIA_NIM_API_KEY'),
+    grok: envKeySet('GROK_API_KEY'),
+  };
+
+  let byok: AiConnectionStatus['byok'] = null;
+  try {
+    const cfg = await getActiveProviderConfig(businessId);
+    if (cfg) {
+      byok = {
+        provider: cfg.provider,
+        keyHint: cfg.keyHint,
+        defaultModel: cfg.defaultModel,
+        lastValidatedAt: cfg.lastValidatedAt ? cfg.lastValidatedAt.toISOString() : null,
+      };
+    }
+  } catch {
+    // DB lookup failed — treat as "no saved key", platform info still valid
+  }
+
+  const platformReady = platformConfigured.openrouter || platformConfigured.nvidia || platformConfigured.grok;
+  return {
+    connected: Boolean(byok) || platformReady,
+    source: byok ? 'byok' : platformReady ? 'platform' : 'none',
+    byok,
+    platformConfigured,
+  };
+}
+
+// ------------------- Poster/image generation with the saved key ---------------------
+
+/**
+ * Try to serve a poster image with the business's saved BYOK key.
+ * - openrouter: call the OpenRouter image API with the customer's own key.
+ * - groq/nvidia (chat-only providers): use the saved key to design an enhanced
+ *   image prompt; the caller renders it with its image service.
+ * Returns null when no key is saved or both paths fail — caller falls back to
+ * the platform chain (Pollinations → env OpenRouter → placeholder).
+ */
+export async function posterImageWithUserKey(
+  businessId: string,
+  prompt: string,
+  opts: { size?: string } = {}
+): Promise<{ imageUrl?: string; enhancedPrompt?: string; source: string } | null> {
+  const cfg = await getActiveProviderConfig(businessId);
+  if (!cfg) return null;
+
+  if (cfg.provider === 'openrouter') {
+    const plainKey = decryptField(cfg.apiKeyEnc);
+    if (plainKey) {
+      try {
+        const resp = await axios.post(
+          'https://openrouter.ai/api/v1/images/generations',
+          { model: 'stabilityai/stable-diffusion-3-medium', prompt, n: 1, size: opts.size || '1024x1024' },
+          {
+            headers: {
+              Authorization: `Bearer ${plainKey}`,
+              'Content-Type': 'application/json',
+              'HTTP-Referer': 'https://bizzautoai.com',
+              'X-Title': 'BizzAuto',
+            },
+            timeout: 120000,
+            validateStatus: () => true,
+          }
+        );
+        const url = resp.data?.data?.[0]?.url;
+        if (resp.status >= 200 && resp.status < 300 && url) {
+          return { imageUrl: url, source: 'byok-openrouter-image' };
+        }
+        const detail = resp.data?.error?.message || JSON.stringify(resp.data).slice(0, 200);
+        console.warn('[BYOK] OpenRouter image gen failed:', resp.status, sanitizeDetail(detail, plainKey));
+      } catch (e: any) {
+        console.warn('[BYOK] OpenRouter image gen error:', e.message);
+      }
+    }
+  }
+
+  // Chat-only provider (groq/nvidia): use the saved key to craft a strong image prompt
+  try {
+    const enhanced = await completeWithUserKey(businessId, [
+      {
+        role: 'system',
+        content:
+          'You rewrite poster ideas into concise AI image-generation prompts. Reply with ONLY the final prompt (max 60 words) describing scene, style, colors, composition and text placement. No quotes, no preamble.',
+      },
+      { role: 'user', content: prompt },
+    ], { maxTokens: 300, temperature: 0.7 });
+    const trimmed = (enhanced || '').trim();
+    if (trimmed) {
+      return { enhancedPrompt: trimmed.slice(0, 600), source: `byok-${cfg.provider}-prompt` };
+    }
+  } catch (e: any) {
+    console.warn('[BYOK] poster prompt enhancement failed:', e.message);
+  }
+
+  return null;
+}

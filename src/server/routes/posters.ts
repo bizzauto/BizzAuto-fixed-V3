@@ -2,9 +2,35 @@ import { Router, Response } from 'express';
 import { prisma } from '../db.js';
 import { authenticate, AuthRequest } from '../middleware/auth.js';
 import { AIService } from '../services/ai.service.js';
+import { posterImageWithUserKey } from '../services/ai-provider.service.js';
 import { qs } from '../utils/query.js';
 
 const router = Router();
+
+const POSTER_SIZES: Record<string, { width: number; height: number; openrouter: string }> = {
+  square: { width: 1024, height: 1024, openrouter: '1024x1024' },
+  story: { width: 768, height: 1344, openrouter: '1024x1792' },
+  landscape: { width: 1344, height: 768, openrouter: '1792x1024' },
+};
+
+/**
+ * Try the business's saved AI provider key (same connection as the AI chatbot)
+ * before falling back to the platform chain. Returns a ready imageUrl, or an
+ * enhancedPrompt to render with the free image service, or null.
+ */
+async function byokPosterImage(
+  businessId: string,
+  prompt: string,
+  format: string
+): Promise<{ imageUrl?: string; enhancedPrompt?: string; source: string } | null> {
+  try {
+    const size = POSTER_SIZES[format] || POSTER_SIZES.square;
+    return await posterImageWithUserKey(businessId, prompt, { size: size.openrouter });
+  } catch (e: any) {
+    console.warn('[Posters] BYOK path failed, falling back:', e.message);
+    return null;
+  }
+}
 
 // Get all templates
 router.get('/', authenticate, async (req: AuthRequest, res: Response) => {
@@ -147,7 +173,7 @@ router.post('/generate-image', authenticate, async (req: AuthRequest, res: Respo
     }
 
     // Build a rich prompt for the AI image generator
-    const fullPrompt = [
+    let fullPrompt = [
       prompt || `Professional business poster with headline: ${headline || ''}`,
       subtitle ? `Subtitle: ${subtitle}` : '',
       businessName ? `Business: ${businessName}` : '',
@@ -163,8 +189,18 @@ router.post('/generate-image', authenticate, async (req: AuthRequest, res: Respo
 
     let imageUrl = '';
 
+    // 0) Saved AI provider key (BYOK) — same connection as the AI chatbot.
+    //    openrouter key → image generated with the customer's own key.
+    //    groq/nvidia key → prompt designed by the saved key, rendered below.
+    const byok = await byokPosterImage(businessId, fullPrompt, format || 'square');
+    if (byok?.imageUrl) {
+      imageUrl = byok.imageUrl;
+    } else if (byok?.enhancedPrompt) {
+      fullPrompt = byok.enhancedPrompt;
+    }
+
     // 1) Try Pollinations.ai (free basic tier — no custom params)
-    try {
+    if (!imageUrl) try {
       const encoded = encodeURIComponent(fullPrompt);
       imageUrl = `https://image.pollinations.ai/prompt/${encoded}?model=flux&seed=${Date.now()}`;
       // Verify the URL is reachable
@@ -278,11 +314,19 @@ router.post('/generate', authenticate, async (req: AuthRequest, res: Response) =
       : template.category === 'whatsapp' ? 'story'
       : 'landscape';
 
-    // Generate the poster image via AI
-    const { imageUrl } = await AIService.generatePoster(prompt, {
-      format: format as any,
-      businessId,
-    });
+    // Generate the poster image via AI — saved BYOK key first, platform chain as fallback
+    let imageUrl = '';
+    const byok = await byokPosterImage(businessId, prompt, format);
+    if (byok?.imageUrl) {
+      imageUrl = byok.imageUrl;
+    } else {
+      if (byok?.enhancedPrompt) prompt = byok.enhancedPrompt;
+      const generated = await AIService.generatePoster(prompt, {
+        format: format as any,
+        businessId,
+      });
+      imageUrl = generated.imageUrl;
+    }
 
     // Increment usage count
     await prisma.posterTemplate.update({
@@ -380,10 +424,18 @@ router.get('/:id/download', authenticate, async (req: AuthRequest, res: Response
       : template.category === 'whatsapp' ? 'story'
       : 'landscape';
 
-    const { imageUrl } = await AIService.generatePoster(prompt, {
-      format: format as any,
-      businessId,
-    });
+    let imageUrl = '';
+    const byokDl = await byokPosterImage(businessId, prompt, format);
+    if (byokDl?.imageUrl) {
+      imageUrl = byokDl.imageUrl;
+    } else {
+      if (byokDl?.enhancedPrompt) prompt = byokDl.enhancedPrompt;
+      const generated = await AIService.generatePoster(prompt, {
+        format: format as any,
+        businessId,
+      });
+      imageUrl = generated.imageUrl;
+    }
 
     // Deduct AI credit atomically
     const creditUsed = await AIService.useCredit(businessId);

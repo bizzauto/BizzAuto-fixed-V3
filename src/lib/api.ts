@@ -283,6 +283,7 @@ export const chatbotAPI = {
 
 // AI API
 export const aiAPI = {
+  status: () => apiClient.get('/ai/status'),
   generate: (data: { type: string; prompt: string; context?: any }) =>
     apiClient.post('/ai/generate', data),
   caption: (data: { topic: string; businessType: string; platform: string }) =>
