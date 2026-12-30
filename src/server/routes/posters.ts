@@ -20,7 +20,7 @@ const POSTER_SIZES: Record<string, { width: number; height: number; openrouter: 
  * the default free model serves image/jpeg without a key.
  */
 async function freeRenderUrl(prompt: string): Promise<string> {
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const shortPrompt = prompt.length > 220 ? prompt.substring(0, 220).replace(/[,\s]+$/, '') : prompt;
       const encoded = encodeURIComponent(shortPrompt);
@@ -30,7 +30,7 @@ async function freeRenderUrl(prompt: string): Promise<string> {
       return candidate;
     } catch (e: any) {
       console.warn(`Pollinations.ai attempt ${attempt + 1} failed:`, e.message);
-      if (attempt === 0) await new Promise((r) => setTimeout(r, 6000));
+      if (attempt < 2) await new Promise((r) => setTimeout(r, 5000 * (attempt + 1)));
     }
   }
   return '';

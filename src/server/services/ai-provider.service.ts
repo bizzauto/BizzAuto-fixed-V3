@@ -426,8 +426,12 @@ export interface AiConnectionStatus {
 }
 
 function envKeySet(name: string): boolean {
-  const v = process.env[name];
-  return Boolean(v && v.trim() && !v.startsWith('your_'));
+  const v = (process.env[name] || '').trim();
+  if (!v) return false;
+  // Placeholder values (e.g. "your_openrouter_key", "your-openrouter-key") are not real keys
+  if (/^your[-_]/i.test(v)) return false;
+  if (/placeholder|example|changeme|xxx+/i.test(v)) return false;
+  return true;
 }
 
 /**
