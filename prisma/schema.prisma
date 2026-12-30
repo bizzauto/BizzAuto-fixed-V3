@@ -88,6 +88,7 @@ model Business {
   autoReplyEnabled       Boolean                 @default(false)
   autoReplyMessage       String?
   businessHours          Json?
+  menuAccess             Json?
   totalMessages          Int                     @default(0)
   totalContacts          Int                     @default(0)
   aiCreditsUsed          Int                     @default(0)

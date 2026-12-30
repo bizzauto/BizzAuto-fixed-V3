@@ -837,6 +837,8 @@ export const settingsAPI = {
     customDomain?: string;
     isActive?: boolean;
   }) => apiClient.put('/settings', data),
+  getMenuAccess: () => apiClient.get('/settings/menu-access'),
+  updateMenuAccess: (data: { userMenu: string[] }) => apiClient.put('/settings/menu-access', data),
 };
 
 // ==================== WORKFLOWS (Visual Builder) ====================

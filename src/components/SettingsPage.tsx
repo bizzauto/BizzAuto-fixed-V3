@@ -5,6 +5,7 @@ import { useToast } from '../components/Toast';
 import { businessAPI, authAPI, settingsAPI, authFetch } from '../lib/api';
 import TwoFactorSetupModal from './TwoFactorSetupModal';
 import AiProvidersPanel from './AiProvidersPanel';
+import MenuAccessSettings from './MenuAccessSettings';
 import { Save, Building, Phone, Mail, MapPin, Globe, Clock, Palette, Image, Shield, Lock, Loader2, ArrowRight, ExternalLink } from 'lucide-react';
 
 const API_URL = import.meta.env.VITE_API_URL || '';
@@ -691,6 +692,9 @@ export default function SettingsPage() {
 
       {/* BYOK AI Provider Keys */}
       <AiProvidersPanel />
+
+      {/* Sidebar Menu Access (admin/owner only) */}
+      <MenuAccessSettings />
 
       {/* Social Media Connections */}
       <div className="mt-8 bg-white dark:bg-gray-800 rounded-2xl shadow-lg p-4 sm:p-5 md:p-6 border border-gray-200 dark:border-gray-700">

@@ -148,4 +148,58 @@ router.delete('/appointments/:id', requireRole('OWNER', 'ADMIN', 'USER'), async 
   }
 });
 
+// ==================== SIDEBAR MENU ACCESS ====================
+// Controls which sidebar tabs regular users (USER/MEMBER/VIEWER) can see.
+// Admins, Owners and Super Admins always see every tab.
+
+// Get menu access config (any authenticated user)
+router.get('/menu-access', async (req: any, res: any) => {
+  try {
+    const business = await prisma.business.findUnique({
+      where: { id: req.user.businessId },
+      select: { menuAccess: true },
+    });
+    const config: any = business?.menuAccess || {};
+    res.json({
+      success: true,
+      data: { userMenu: Array.isArray(config.USER) ? config.USER : null },
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// Update menu access config (admin/owner only; super admin bypasses via requireRole)
+router.put('/menu-access', requireRole('OWNER', 'ADMIN'), async (req: any, res: any) => {
+  try {
+    const { userMenu } = req.body;
+    if (!Array.isArray(userMenu)) {
+      return res.status(400).json({ success: false, error: 'userMenu must be an array of menu paths' });
+    }
+    const clean = Array.from(
+      new Set(
+        userMenu
+          .filter((p: any) => typeof p === 'string' && p.startsWith('/'))
+          .map((p: string) => p.trim())
+      )
+    ).slice(0, 200);
+
+    const current = await prisma.business.findUnique({
+      where: { id: req.user.businessId },
+      select: { menuAccess: true },
+    });
+    const existing: any = current?.menuAccess && typeof current.menuAccess === 'object' ? current.menuAccess : {};
+    const next = { ...existing, USER: clean };
+
+    await prisma.business.update({
+      where: { id: req.user.businessId },
+      data: { menuAccess: next },
+    });
+
+    res.json({ success: true, data: { userMenu: clean } });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 export default router;

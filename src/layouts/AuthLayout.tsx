@@ -11,6 +11,7 @@ import {
   Globe, QrCode
 } from 'lucide-react';
 import { useAuthStore } from '../lib/authStore';
+import { settingsAPI } from '../lib/api';
 import { useThemeStore } from '../lib/themeStore';
 import { MobileApp } from '../lib/capacitor-app';
 import { useViewport } from '../hooks/useViewport';
@@ -18,7 +19,7 @@ import NotificationCenter from '../components/NotificationCenter';
 import AvaExecutiveAssistant from '../components/AvaExecutiveAssistant';
 import AiKeyWelcomeModal from '../components/AiKeyWelcomeModal';
 
-interface MenuItem {
+export interface MenuItem {
   id: string;
   label: string;
   icon: React.ReactNode;
@@ -27,7 +28,7 @@ interface MenuItem {
   isExternal?: boolean;
 }
 
-const menuItems: MenuItem[] = [
+export const menuItems: MenuItem[] = [
   { id: '/dashboard', label: 'Dashboard', icon: <Home size={20} /> },
   { id: '/whatsapp', label: 'WhatsApp', icon: <MessageSquare size={20} /> },
   { id: '/crm', label: 'CRM', icon: <Users size={20} /> },
@@ -51,7 +52,7 @@ const menuItems: MenuItem[] = [
   { id: '/ca-copilot', label: 'CA Copilot', icon: <Calculator size={20} /> },
 ];
 
-const menuSections: { label: string; items: MenuItem[] }[] = [
+export const menuSections: { label: string; items: MenuItem[] }[] = [
   {
     label: 'Products',
     items: [
@@ -86,7 +87,7 @@ const menuSections: { label: string; items: MenuItem[] }[] = [
   },
 ];
 
-const settingsMenuItems: MenuItem[] = [
+export const settingsMenuItems: MenuItem[] = [
   { id: '/custom-fields', label: 'Custom Fields', icon: <FormInput size={20} /> },
   { id: '/client-portal', label: 'Client Portal', icon: <Building2 size={20} /> },
   { id: '/agency', label: 'Agency', icon: <Users size={20} /> },
@@ -104,10 +105,12 @@ const settingsMenuItems: MenuItem[] = [
 ];
 
 // Roles that get every menu tab (full control)
-const FULL_MENU_ROLES = ['SUPER_ADMIN', 'OWNER', 'ADMIN'];
+export const FULL_MENU_ROLES = ['SUPER_ADMIN', 'OWNER', 'ADMIN'];
 
-// Selective menu for regular users (USER / MEMBER / VIEWER) — keeps the sidebar clean
-const USER_ALLOWED_MENU = new Set([
+// Default selective menu for regular users (used until an admin customizes
+// it in Settings → Sidebar Menu Access). Nothing is removed from the app —
+// this only controls which tabs are visible to USER/MEMBER/VIEWER roles.
+export const DEFAULT_USER_MENU = [
   '/dashboard',
   '/whatsapp',
   '/crm',
@@ -118,18 +121,21 @@ const USER_ALLOWED_MENU = new Set([
   '/analytics',
   '/profile',
   '/settings',
-]);
+];
 
-const canSeeMenuItem = (item: MenuItem, role: string): boolean => {
+// Local cache so the sidebar paints instantly with the last saved selection.
+export const MENU_CACHE_KEY = 'bizzauto_user_menu';
+
+export const canSeeMenuItem = (item: MenuItem, role: string, userMenu: string[]): boolean => {
   // Super Admin has control of every menu tab — nothing is hidden.
   if (role === 'SUPER_ADMIN') return true;
   // Admin / Owner see every tab (respecting explicit role restrictions).
   if (FULL_MENU_ROLES.includes(role)) {
     return !item.roles || item.roles.includes(role);
   }
-  // Regular users only see the selective set.
+  // Regular users only see the subset selected by the admin in Settings.
   if (item.roles && !item.roles.includes(role)) return false;
-  return USER_ALLOWED_MENU.has(item.id);
+  return userMenu.includes(item.id);
 };
 
 // Bottom nav items for mobile (5 main items)
@@ -154,6 +160,16 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
   const [showNotifications, setShowNotifications] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
+  const [userMenu, setUserMenu] = useState<string[]>(() => {
+    try {
+      const cached = localStorage.getItem(MENU_CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch { /* ignore */ }
+    return DEFAULT_USER_MENU;
+  });
   const notifRef = useRef<HTMLDivElement>(null);
 
   const isNative = MobileApp.isNative();
@@ -181,6 +197,37 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
     setShowMobileMenu(false);
   }, [location.pathname]);
 
+  // Load admin-configured menu selection for regular users
+  useEffect(() => {
+    // Admins / owners / super admins always see every tab — no need to fetch.
+    if (FULL_MENU_ROLES.includes(userRole)) return;
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await settingsAPI.getMenuAccess();
+        if (cancelled || !res.data?.success) return;
+        const paths = res.data.data?.userMenu;
+        if (Array.isArray(paths)) {
+          setUserMenu(paths);
+          try {
+            localStorage.setItem(MENU_CACHE_KEY, JSON.stringify(paths));
+          } catch { /* ignore */ }
+        }
+      } catch {
+        // Keep cached/default selection if the request fails.
+      }
+    };
+    load();
+    const onUpdated = () => { load(); };
+    window.addEventListener('menu-access-updated', onUpdated);
+    window.addEventListener('storage', onUpdated);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('menu-access-updated', onUpdated);
+      window.removeEventListener('storage', onUpdated);
+    };
+  }, [userRole]);
+
   const handleLogout = () => {
     logout();
     navigate('/login');
@@ -188,18 +235,24 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
 
   const isActive = (path: string) => location.pathname === path;
 
-  const filteredMenuItems = menuItems.filter((item) => canSeeMenuItem(item, userRole));
+  const filteredMenuItems = menuItems.filter((item) =>
+    canSeeMenuItem(item, userRole, userMenu)
+  );
 
   const filteredSettingsMenuItems = settingsMenuItems.filter((item) =>
-    canSeeMenuItem(item, userRole)
+    canSeeMenuItem(item, userRole, userMenu)
   );
 
   const filteredMenuSections = menuSections
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => canSeeMenuItem(item, userRole)),
+      items: section.items.filter((item) => canSeeMenuItem(item, userRole, userMenu)),
     }))
     .filter((section) => section.items.length > 0);
+
+  const filteredBottomNavItems = bottomNavItems.filter(
+    (item) => item.id === '/more' || canSeeMenuItem(item, userRole, userMenu)
+  );
 
   const handleBottomNavClick = (id: string) => {
     if (id === '/more') {
@@ -559,7 +612,7 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
       {/* ===== MOBILE BOTTOM NAVIGATION (visible only on mobile) ===== */}
       <div className="md:hidden mobile-bottom-nav">
         <div className="flex items-center justify-around py-1.5 sm:py-2 px-1 sm:px-2">
-          {bottomNavItems.map((item) => (
+          {filteredBottomNavItems.map((item) => (
             <button
               key={item.id}
               onClick={() => handleBottomNavClick(item.id)}
