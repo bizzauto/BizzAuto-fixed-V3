@@ -103,6 +103,35 @@ const settingsMenuItems: MenuItem[] = [
   { id: '/audit-log', label: 'Audit Log', icon: <Shield size={20} />, roles: ['OWNER', 'ADMIN'] },
 ];
 
+// Roles that get every menu tab (full control)
+const FULL_MENU_ROLES = ['SUPER_ADMIN', 'OWNER', 'ADMIN'];
+
+// Selective menu for regular users (USER / MEMBER / VIEWER) — keeps the sidebar clean
+const USER_ALLOWED_MENU = new Set([
+  '/dashboard',
+  '/whatsapp',
+  '/crm',
+  '/leads',
+  '/appointments',
+  '/social',
+  '/reviews',
+  '/analytics',
+  '/profile',
+  '/settings',
+]);
+
+const canSeeMenuItem = (item: MenuItem, role: string): boolean => {
+  // Super Admin has control of every menu tab — nothing is hidden.
+  if (role === 'SUPER_ADMIN') return true;
+  // Admin / Owner see every tab (respecting explicit role restrictions).
+  if (FULL_MENU_ROLES.includes(role)) {
+    return !item.roles || item.roles.includes(role);
+  }
+  // Regular users only see the selective set.
+  if (item.roles && !item.roles.includes(role)) return false;
+  return USER_ALLOWED_MENU.has(item.id);
+};
+
 // Bottom nav items for mobile (5 main items)
 const bottomNavItems: MenuItem[] = [
   { id: '/dashboard', label: 'Home', icon: <Home size={22} /> },
@@ -159,13 +188,18 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
 
   const isActive = (path: string) => location.pathname === path;
 
-  const filteredMenuItems = menuItems.filter(
-    (item) => !item.roles || item.roles.includes(userRole)
+  const filteredMenuItems = menuItems.filter((item) => canSeeMenuItem(item, userRole));
+
+  const filteredSettingsMenuItems = settingsMenuItems.filter((item) =>
+    canSeeMenuItem(item, userRole)
   );
 
-  const filteredSettingsMenuItems = settingsMenuItems.filter(
-    (item) => !item.roles || item.roles.includes(userRole)
-  );
+  const filteredMenuSections = menuSections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => canSeeMenuItem(item, userRole)),
+    }))
+    .filter((section) => section.items.length > 0);
 
   const handleBottomNavClick = (id: string) => {
     if (id === '/more') {
@@ -234,7 +268,7 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
             </button>
           ))}
 
-          {menuSections.map((section) => (
+          {filteredMenuSections.map((section) => (
             <div key={section.label}>
               <div className="my-3 border-t border-white/10" />
               {!collapsed && (
@@ -619,7 +653,7 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
             </div>
 
             {/* New feature sections */}
-            {menuSections.map((section) => (
+            {filteredMenuSections.map((section) => (
               <div key={section.label} className="px-4 pb-3 border-t border-gray-200 dark:border-gray-700 pt-3">
                 <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 px-1">{section.label}</p>
                 <div className="grid grid-cols-3 gap-2">
