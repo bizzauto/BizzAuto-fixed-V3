@@ -16,6 +16,7 @@ import { useAuthStore } from '../lib/authStore';
 import ClaudeWhatsAppSettings from './ClaudeWhatsAppSettings';
 import UnofficialWhatsAppSettings from './UnofficialWhatsAppSettings';
 import MobileContactsPicker, { MobileContact } from './MobileContactsPicker';
+import AddOnPacksSection from './AddOnPacksSection';
 
 // ============================================================
 // TYPES
@@ -2140,6 +2141,9 @@ const WhatsAppSettingsView: React.FC = () => {
               ))}
             </div>
           </div>
+
+          {/* Add-on Packs */}
+          <AddOnPacksSection />
         </div>
       </div>
     </div>
