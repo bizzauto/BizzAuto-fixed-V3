@@ -380,7 +380,9 @@ function AppRoutes() {
       />
       <Route path="/store" element={
         <ProtectedRoute>
-          <PublicStorefront />
+          <ModeAwareAuthLayout>
+            <PublicStorefront />
+          </ModeAwareAuthLayout>
         </ProtectedRoute>
       } />
       <Route path="/store/:businessId" element={<PublicStorefront />} />
