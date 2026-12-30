@@ -39,7 +39,7 @@ const providers = {
     models: {
       text: 'meta-llama/llama-3.2-3b-instruct',
       code: 'meta-llama/llama-3.1-70b-instruct',
-      image: 'stabilityai/stable-diffusion-3-medium',
+      image: 'google/gemini-2.5-flash-image',
       free: 'google/gemma-2-9b-it:free',
     },
   },

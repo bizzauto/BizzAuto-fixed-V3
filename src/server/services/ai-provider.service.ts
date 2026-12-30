@@ -494,7 +494,7 @@ export async function posterImageWithUserKey(
       try {
         const resp = await axios.post(
           'https://openrouter.ai/api/v1/images/generations',
-          { model: 'stabilityai/stable-diffusion-3-medium', prompt, n: 1, size: opts.size || '1024x1024' },
+          { model: 'google/gemini-2.5-flash-image', prompt },
           {
             headers: {
               Authorization: `Bearer ${plainKey}`,
@@ -524,15 +524,25 @@ export async function posterImageWithUserKey(
       {
         role: 'system',
         content:
-          'You rewrite poster ideas into concise AI image-generation prompts. Reply with ONLY the final prompt (max 60 words) describing scene, style, colors, composition and text placement. No quotes, no preamble.',
+          'You rewrite poster ideas into concise AI image-generation prompts. Reply with ONLY the final prompt (max 60 words) describing scene, style, colors, composition and text placement. No quotes, no preamble, no thinking process, no numbered steps, no markdown — just the prompt text.',
       },
       { role: 'user', content: prompt },
     ], { maxTokens: 300, temperature: 0.7 });
     const trimmed = (enhanced || '').trim();
     if (trimmed) {
+      // Strip common LLM preambles/markdown (some models prepend "Here's a thinking
+      // process: 1. **Analyze...**" despite instructions) — keep only prompt content.
+      const dePreambled = trimmed
+        .replace(/```[a-z]*|```/g, '')
+        .replace(/\*\*|__|~/g, '')
+        .replace(/^here'?s[^.]*\.\s*/i, '')
+        .replace(/^(final|revised|optimized)?\s*(image\s*)?prompt\s*:\s*/i, '')
+        .replace(/^\s*\d+[.)]\s+/gm, '')
+        .replace(/^[-*]\s+/gm, '')
+        .trim();
       // ASCII-safe: strip accents and replace non-ASCII chars (e.g. U+2011 non-breaking
       // hyphen from LLM output) — Pollinations 400s on some unicode in prompts.
-      const ascii = trimmed
+      const ascii = dePreambled
         .normalize('NFKD')
         .replace(/[\u0300-\u036f]/g, '')
         .replace(/[^\x20-\x7E]/g, ' ')
