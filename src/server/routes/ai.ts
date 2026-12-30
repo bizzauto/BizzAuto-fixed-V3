@@ -1,10 +1,35 @@
 import { prisma } from '../db.js';
 import { authenticate } from '../middleware/auth.js';
 import { AIService } from '../services/ai.service.js';
+import { hasActiveProviderKey, completeWithUserKey } from '../services/ai-provider.service.js';
 import axios from 'axios';
 import express, { Request, Response } from 'express';
 
 const router = express.Router();
+
+/**
+ * Generate text using BYOK key if available, otherwise fall back to platform.
+ * Returns { text, byokUsed } so caller can skip credit deduction for BYOK.
+ */
+async function generateWithByokOrPlatform(
+  businessId: string,
+  prompt: string,
+  platformModel: { provider: string; model: string }
+): Promise<{ text: string; byokUsed: boolean }> {
+  const hasByok = await hasActiveProviderKey(businessId);
+  
+  if (hasByok) {
+    // Use customer's saved key — no platform credits consumed
+    const text = await completeWithUserKey(businessId, [{ role: 'user', content: prompt }], {
+      maxTokens: 500,
+    });
+    return { text, byokUsed: true };
+  }
+  
+  // No BYOK key — use platform path (existing behavior)
+  const response = await callAIProvider(platformModel, prompt);
+  return { text: response.text, byokUsed: false };
+}
 
 router.post('/generate', authenticate, async (req: any, res: any) => {
   try {
@@ -17,29 +42,37 @@ router.post('/generate', authenticate, async (req: any, res: any) => {
     const sanitizedPrompt = prompt.replace(/\b(hack|exploit|bypass|crack)\b/gi, '[filtered]');
 
     const model = getOptimalModel(type);
-    const response = await callAIProvider(model, sanitizedPrompt);
-    const tokensUsed = estimateTokens(sanitizedPrompt, response.text);
-    const creditCost = Math.ceil(tokensUsed / 1000);
-
-    const credited = await AIService.useCredit(req.user.businessId, creditCost);
-    if (!credited) {
-      return res.status(429).json({
-        success: false,
-        error: 'AI credits exhausted. Please upgrade your plan or purchase more credits.',
-      });
+    const { text, byokUsed } = await generateWithByokOrPlatform(req.user.businessId, sanitizedPrompt, model);
+    
+    let tokensUsed = 0;
+    let creditCost = 0;
+    
+    if (!byokUsed) {
+      tokensUsed = estimateTokens(sanitizedPrompt, text);
+      creditCost = Math.ceil(tokensUsed / 1000);
+      const credited = await AIService.useCredit(req.user.businessId, creditCost);
+      if (!credited) {
+        return res.status(429).json({
+          success: false,
+          error: 'AI credits exhausted. Please upgrade your plan or purchase more credits.',
+        });
+      }
     }
 
     res.json({
       success: true,
       data: {
-        text: response.text,
-        model: model.model,
-        tokensUsed,
-        creditsDeducted: creditCost,
+        text,
+        model: byokUsed ? 'byok' : model.model,
+        tokensUsed: byokUsed ? 0 : tokensUsed,
+        creditsDeducted: byokUsed ? 0 : creditCost,
       },
     });
   } catch (error: any) {
     console.error('AI generation error:', error);
+    if (error.message === 'Your saved key failed; update it in Settings') {
+      return res.status(422).json({ success: false, error: error.message });
+    }
     res.status(500).json({ success: false, error: 'AI generation failed' });
   }
 });
@@ -49,15 +82,24 @@ router.post('/caption', authenticate, async (req: any, res: Response) => {
     const { topic, businessType, platform, language = 'en' } = req.body;
 
     const prompt = `Generate a ${platform} caption for a ${businessType} in India. Topic: ${topic}. Include emojis and relevant hashtags. Keep it engaging and under 280 characters for Twitter, or appropriate length for ${platform}.`;
-    const response = await callAIProvider({ provider: 'openrouter', model: 'meta-llama/llama-3.1-8b-instruct:free' }, prompt);
+    const { text, byokUsed } = await generateWithByokOrPlatform(
+      req.user.businessId,
+      prompt,
+      { provider: 'openrouter', model: 'meta-llama/llama-3.1-8b-instruct:free' }
+    );
 
-    const credited = await AIService.useCredit(req.user.businessId);
-    if (!credited) {
-      return res.status(429).json({ success: false, error: 'AI credits exhausted' });
+    if (!byokUsed) {
+      const credited = await AIService.useCredit(req.user.businessId);
+      if (!credited) {
+        return res.status(429).json({ success: false, error: 'AI credits exhausted' });
+      }
     }
 
-    res.json({ success: true, data: { caption: response.text } });
+    res.json({ success: true, data: { caption: text } });
   } catch (error: any) {
+    if (error.message === 'Your saved key failed; update it in Settings') {
+      return res.status(422).json({ success: false, error: error.message });
+    }
     res.status(500).json({ success: false, error: 'Failed to generate caption' });
   }
 });
@@ -67,15 +109,24 @@ router.post('/hashtags', authenticate, async (req: any, res: Response) => {
     const { topic, platform } = req.body;
 
     const prompt = `Generate 15-20 relevant hashtags for ${topic} on ${platform}. Mix of popular and niche hashtags. Return as JSON array.`;
-    const response = await callAIProvider({ provider: 'openrouter', model: 'meta-llama/llama-3.1-8b-instruct:free' }, prompt);
+    const { text, byokUsed } = await generateWithByokOrPlatform(
+      req.user.businessId,
+      prompt,
+      { provider: 'openrouter', model: 'meta-llama/llama-3.1-8b-instruct:free' }
+    );
 
-    const credited = await AIService.useCredit(req.user.businessId);
-    if (!credited) {
-      return res.status(429).json({ success: false, error: 'AI credits exhausted' });
+    if (!byokUsed) {
+      const credited = await AIService.useCredit(req.user.businessId);
+      if (!credited) {
+        return res.status(429).json({ success: false, error: 'AI credits exhausted' });
+      }
     }
 
-    res.json({ success: true, data: { hashtags: response.text } });
+    res.json({ success: true, data: { hashtags: text } });
   } catch (error: any) {
+    if (error.message === 'Your saved key failed; update it in Settings') {
+      return res.status(422).json({ success: false, error: error.message });
+    }
     res.status(500).json({ success: false, error: 'Failed to generate hashtags' });
   }
 });
@@ -85,15 +136,24 @@ router.post('/review-reply', authenticate, async (req: any, res: Response) => {
     const { reviewText, rating, businessType, businessName } = req.body;
 
     const prompt = `Generate a professional reply to this ${rating}-star review for ${businessName}, a ${businessType} in India. Review: "${reviewText}". Keep it under 100 words, thank the customer, and address their concerns. Use Indian English tone.`;
-    const response = await callAIProvider({ provider: 'grok', model: 'grok-3-mini' }, prompt);
+    const { text, byokUsed } = await generateWithByokOrPlatform(
+      req.user.businessId,
+      prompt,
+      { provider: 'grok', model: 'grok-3-mini' }
+    );
 
-    const credited = await AIService.useCredit(req.user.businessId);
-    if (!credited) {
-      return res.status(429).json({ success: false, error: 'AI credits exhausted' });
+    if (!byokUsed) {
+      const credited = await AIService.useCredit(req.user.businessId);
+      if (!credited) {
+        return res.status(429).json({ success: false, error: 'AI credits exhausted' });
+      }
     }
 
-    res.json({ success: true, data: { reply: response.text } });
+    res.json({ success: true, data: { reply: text } });
   } catch (error: any) {
+    if (error.message === 'Your saved key failed; update it in Settings') {
+      return res.status(422).json({ success: false, error: error.message });
+    }
     res.status(500).json({ success: false, error: 'Failed to generate review reply' });
   }
 });
@@ -103,15 +163,24 @@ router.post('/smart-replies', authenticate, async (req: any, res: Response) => {
     const { conversation, tone = 'professional', context } = req.body;
 
     const prompt = `Generate 3-5 smart reply suggestions for this customer message: "${conversation}". The tone should be ${tone}. Consider the context: ${context}. Each reply should be concise, helpful, and appropriate for customer service. Return as JSON array.`;
-    const response = await callAIProvider({ provider: 'openrouter', model: 'meta-llama/llama-3.1-8b-instruct:free' }, prompt);
+    const { text, byokUsed } = await generateWithByokOrPlatform(
+      req.user.businessId,
+      prompt,
+      { provider: 'openrouter', model: 'meta-llama/llama-3.1-8b-instruct:free' }
+    );
 
-    const credited = await AIService.useCredit(req.user.businessId);
-    if (!credited) {
-      return res.status(429).json({ success: false, error: 'AI credits exhausted' });
+    if (!byokUsed) {
+      const credited = await AIService.useCredit(req.user.businessId);
+      if (!credited) {
+        return res.status(429).json({ success: false, error: 'AI credits exhausted' });
+      }
     }
 
-    res.json({ success: true, data: { replies: response.text } });
+    res.json({ success: true, data: { replies: text } });
   } catch (error: any) {
+    if (error.message === 'Your saved key failed; update it in Settings') {
+      return res.status(422).json({ success: false, error: error.message });
+    }
     res.status(500).json({ success: false, error: 'Failed to generate smart replies' });
   }
 });
@@ -121,15 +190,24 @@ router.post('/content-calendar', authenticate, async (req: any, res: Response) =
     const { businessType, city, month, year } = req.body;
 
     const prompt = `Generate a ${month} ${year} content calendar for a ${businessType} in ${city}, India. Include 30 posts with: date, topic, caption, hashtags, and post_type (promotional, educational, engagement, festival). Return as JSON array.`;
-    const response = await callAIProvider({ provider: 'openrouter', model: 'meta-llama/llama-3.1-70b-instruct' }, prompt);
+    const { text, byokUsed } = await generateWithByokOrPlatform(
+      req.user.businessId,
+      prompt,
+      { provider: 'openrouter', model: 'meta-llama/llama-3.1-70b-instruct' }
+    );
 
-    const credited = await AIService.useCredit(req.user.businessId);
-    if (!credited) {
-      return res.status(429).json({ success: false, error: 'AI credits exhausted' });
+    if (!byokUsed) {
+      const credited = await AIService.useCredit(req.user.businessId);
+      if (!credited) {
+        return res.status(429).json({ success: false, error: 'AI credits exhausted' });
+      }
     }
 
-    res.json({ success: true, data: { calendar: response.text } });
+    res.json({ success: true, data: { calendar: text } });
   } catch (error: any) {
+    if (error.message === 'Your saved key failed; update it in Settings') {
+      return res.status(422).json({ success: false, error: error.message });
+    }
     res.status(500).json({ success: false, error: 'Failed to generate content calendar' });
   }
 });
