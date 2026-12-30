@@ -677,16 +677,23 @@ router.post('/capture/:businessId', leadCaptureLimiter, async (req: Request, res
       },
     });
 
-    // Auto-reply via WhatsApp if phone provided
+    // Auto-reply via WhatsApp if phone provided and auto-reply is enabled
     if (phone) {
       try {
         const business = await prisma.business.findUnique({
           where: { id: businessId },
-          select: { name: true, autoReplyMessage: true, phone: true },
+          select: { name: true, autoReplyMessage: true, phone: true, autoReplyEnabled: true },
         });
-        const msg = business?.autoReplyMessage ||
-          `Hi ${name || 'there'}! 👋\n\nThank you for your inquiry about ${product || 'our products'}.\n\nWe've received your requirement and our team will get back to you shortly.\n\nBest regards,\n${business?.name || 'Our Team'}`;
-        await WhatsAppSendRouter.sendTextMessage(businessId, phone, msg, { messageId: contact.id });
+        if (business?.autoReplyEnabled) {
+          const msg = business.autoReplyMessage ||
+            `Hi ${name || 'there'}! 👋\n\nThank you for your inquiry about ${product || 'our products'}.\n\nWe've received your requirement and our team will get back to you shortly.\n\nBest regards,\n${business.name || 'Our Team'}`;
+          const sendResult = await WhatsAppSendRouter.sendTextMessage(businessId, phone, msg, { contactId: contact.id });
+          if (sendResult.success) {
+            console.log(`[Public Lead] Auto-reply sent via ${sendResult.channel}`);
+          } else {
+            console.error(`[Public Lead] Auto-reply failed: ${sendResult.error}`);
+          }
+        }
       } catch (e: any) {
         console.error('Auto-reply WhatsApp failed:', e.message);
       }

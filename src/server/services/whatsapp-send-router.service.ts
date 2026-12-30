@@ -224,7 +224,7 @@ export class WhatsAppSendRouter {
           return await this.sendViaMeta(entry.channel, businessId, to, message, options);
         }
         if (entry.channel.channel === 'evolution') {
-          return await this.sendViaEvolution(businessId, to, message);
+          return await this.sendViaEvolution(businessId, to, message, options);
         }
         if (entry.channel.channel === 'unofficial') {
           return await this.sendViaUnofficial(businessId, to, message, options);
@@ -313,10 +313,13 @@ export class WhatsAppSendRouter {
   private static async sendViaEvolution(
     businessId: string,
     to: string,
-    message: string
+    message: string,
+    options: SendOptions = {}
   ): Promise<SendMessageResult> {
-    const result = await EvolutionApiService.sendText(businessId, to, message);
-    
+    const result = await EvolutionApiService.sendText(businessId, to, message, {
+      contactId: options.contactId ?? options.messageId,
+    });
+
     return {
       success: true,
       messageId: result.data?.key?.id,

@@ -11,7 +11,7 @@ import {
   Star, Tag, Calendar, BarChart3, ExternalLink,
   AlertCircle, CheckCircle, VolumeX
 , Loader, Server} from 'lucide-react';
-import apiClient, { campaignsAPI, whatsappAPI } from '../lib/api';
+import apiClient, { campaignsAPI, whatsappAPI, automationAPI } from '../lib/api';
 import { useAuthStore } from '../lib/authStore';
 import ClaudeWhatsAppSettings from './ClaudeWhatsAppSettings';
 import UnofficialWhatsAppSettings from './UnofficialWhatsAppSettings';
@@ -1977,13 +1977,86 @@ const WhatsAppSettingsView: React.FC = () => {
   const [awayMessage, setAwayMessage] = useState('');
   const [autoReplies, setAutoReplies] = useState<AutoReplyRule[]>([]);
   const [autoRepliesLoading, setAutoRepliesLoading] = useState(true);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [businessHoursData, setBusinessHoursData] = useState<any>({});
 
   useEffect(() => {
     fetchAutoReplies().then(r => { setAutoReplies(r); setAutoRepliesLoading(false); });
+    automationAPI.getSettings()
+      .then(res => {
+        const data = res.data?.data || {};
+        setAutoReplyEnabled(!!data.autoReplyEnabled);
+        setWelcomeMessage(typeof data.autoReplyMessage === 'string' ? data.autoReplyMessage : '');
+        const bh = (data.businessHours && typeof data.businessHours === 'object') ? data.businessHours : {};
+        setBusinessHoursData(bh);
+        setAwayMessage(typeof bh.awayMessage === 'string' ? bh.awayMessage : '');
+        setBusinessHoursEnabled(bh.enabled === true);
+        setBusinessHoursStart(typeof bh.start === 'string' ? bh.start : '09:00');
+        setBusinessHoursEnd(typeof bh.end === 'string' ? bh.end : '18:00');
+        setSettingsLoaded(true);
+      })
+      .catch(() => { setSettingsLoaded(true); });
   }, []);
+
+  // Persist the auto-reply toggle + messages to the real business settings
+  // (Business.autoReplyEnabled / autoReplyMessage / businessHours.awayMessage).
+  // businessHours is replaced wholesale by the API, so always merge the
+  // previously-loaded object to avoid dropping enabled/start/end.
+  const saveAutoReplySettings = async (updates: {
+    autoReplyEnabled?: boolean;
+    autoReplyMessage?: string;
+    awayMessage?: string;
+  }) => {
+    setSavingSettings(true);
+    setSettingsError(null);
+    try {
+      const payload: any = {};
+      if (updates.autoReplyEnabled !== undefined) payload.autoReplyEnabled = updates.autoReplyEnabled;
+      if (updates.autoReplyMessage !== undefined) payload.autoReplyMessage = updates.autoReplyMessage;
+      if (updates.awayMessage !== undefined) {
+        payload.businessHours = { ...businessHoursData, awayMessage: updates.awayMessage };
+        setBusinessHoursData((prev: any) => ({ ...prev, awayMessage: updates.awayMessage }));
+      }
+      await automationAPI.updateSettings(payload);
+    } catch (e: any) {
+      setSettingsError(e?.response?.data?.error || 'Failed to save settings');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
   const [newKeyword, setNewKeyword] = useState('');
   const [newResponse, setNewResponse] = useState('');
+  const [newMatchType, setNewMatchType] = useState<AutoReplyRule['matchType']>('exact');
   const [businessHoursEnabled, setBusinessHoursEnabled] = useState(false);
+  const [businessHoursStart, setBusinessHoursStart] = useState('09:00');
+  const [businessHoursEnd, setBusinessHoursEnd] = useState('18:00');
+
+  // Persist business-hours toggle + schedule (Business.businessHours JSON)
+  const saveBusinessHours = async (updates: {
+    enabled?: boolean;
+    start?: string;
+    end?: string;
+  }) => {
+    setSavingSettings(true);
+    setSettingsError(null);
+    try {
+      const next = {
+        ...businessHoursData,
+        ...(updates.enabled !== undefined && { enabled: updates.enabled }),
+        ...(updates.start !== undefined && { start: updates.start }),
+        ...(updates.end !== undefined && { end: updates.end }),
+      };
+      setBusinessHoursData(next);
+      await automationAPI.updateSettings({ businessHours: next });
+    } catch (e: any) {
+      setSettingsError(e?.response?.data?.error || 'Failed to save business hours');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
 
   return (
     <div className="flex-1 flex flex-col bg-gray-50 dark:bg-gray-900">
@@ -2001,23 +2074,48 @@ const WhatsAppSettingsView: React.FC = () => {
                 <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center"><Bot size={20} className="text-green-600 dark:text-green-400" /></div>
                 <div><h3 className="font-semibold text-gray-900 dark:text-white">Auto-Reply</h3><p className="text-xs text-gray-500 dark:text-gray-400">Automatically respond to incoming messages</p></div>
               </div>
-              <button onClick={() => setAutoReplyEnabled(!autoReplyEnabled)} className={`relative w-12 h-6 rounded-full transition-colors ${autoReplyEnabled ? 'bg-green-500' : 'bg-gray-300'}`}>
+              <button
+                onClick={() => {
+                  const next = !autoReplyEnabled;
+                  setAutoReplyEnabled(next);
+                  saveAutoReplySettings({ autoReplyEnabled: next });
+                }}
+                disabled={savingSettings || !settingsLoaded}
+                className={`relative w-12 h-6 rounded-full transition-colors disabled:opacity-50 ${autoReplyEnabled ? 'bg-green-500' : 'bg-gray-300'}`}
+              >
                 <div className={`absolute w-5 h-5 bg-white dark:bg-gray-300 rounded-full top-0.5 transition-transform shadow-sm ${autoReplyEnabled ? 'translate-x-6' : 'translate-x-0.5'}`} />
               </button>
             </div>
+
+            {settingsError && (
+              <p className="text-xs text-red-500 mb-2">{settingsError}</p>
+            )}
 
             {autoReplyEnabled && (
               <div className="space-y-4 mt-4 pt-4 border-t border-gray-100">
                 {/* Welcome Message */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Welcome Message (First-time contacts)</label>
-                  <textarea rows={3} value={welcomeMessage} onChange={e => setWelcomeMessage(e.target.value)} className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-green-500 text-sm" />
+                  <textarea
+                    rows={3}
+                    value={welcomeMessage}
+                    onChange={e => setWelcomeMessage(e.target.value)}
+                    onBlur={() => { if (settingsLoaded) saveAutoReplySettings({ autoReplyMessage: welcomeMessage }); }}
+                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-green-500 text-sm"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">Saved to your auto-reply message — sent to new leads and as the fallback reply.</p>
                 </div>
 
                 {/* Away Message */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">Away Message (Outside business hours)</label>
-                  <textarea rows={3} value={awayMessage} onChange={e => setAwayMessage(e.target.value)} className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-green-500 text-sm" />
+                  <textarea
+                    rows={3}
+                    value={awayMessage}
+                    onChange={e => setAwayMessage(e.target.value)}
+                    onBlur={() => { if (settingsLoaded) saveAutoReplySettings({ awayMessage }); }}
+                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-green-500 text-sm"
+                  />
                 </div>
 
                 {/* Keyword Replies */}
@@ -2066,13 +2164,22 @@ const WhatsAppSettingsView: React.FC = () => {
                     <h5 className="text-sm font-medium text-blue-800 dark:text-blue-300 mb-2">Add New Auto-Reply Rule</h5>
                     <div className="grid grid-cols-3 gap-3">
                       <input type="text" value={newKeyword} onChange={e => setNewKeyword(e.target.value)} placeholder="Keyword (e.g., hours)" className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm" />
-                      <textarea value={newResponse} onChange={e => setNewResponse(e.target.value)} placeholder="Auto-reply message..." className="col-span-2 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm" rows={2} />
+                      <select
+                        value={newMatchType}
+                        onChange={e => setNewMatchType(e.target.value as AutoReplyRule['matchType'])}
+                        className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+                      >
+                        <option value="exact">Exact</option>
+                        <option value="contains">Contains</option>
+                        <option value="startsWith">Starts with</option>
+                      </select>
+                      <textarea value={newResponse} onChange={e => setNewResponse(e.target.value)} placeholder="Auto-reply message..." className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm" rows={2} />
                     </div>
                     <button
                       onClick={async () => {
                         if (!newKeyword || !newResponse) return;
                         try {
-                          await whatsappAPI.createAutoReply({ keyword: newKeyword, response: newResponse, isActive: true });
+                          await whatsappAPI.createAutoReply({ keyword: newKeyword, response: newResponse, isActive: true, matchType: newMatchType });
                           fetchAutoReplies().then(setAutoReplies);
                           setNewKeyword('');
                           setNewResponse('');
@@ -2095,25 +2202,42 @@ const WhatsAppSettingsView: React.FC = () => {
                 <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center"><Clock size={20} className="text-blue-600 dark:text-blue-400" /></div>
                 <div><h3 className="font-semibold text-gray-900 dark:text-white">Business Hours</h3><p className="text-xs text-gray-500 dark:text-gray-400">Set your working hours for auto-away</p></div>
               </div>
-              <button onClick={() => setBusinessHoursEnabled(!businessHoursEnabled)} className={`relative w-12 h-6 rounded-full transition-colors ${businessHoursEnabled ? 'bg-green-500' : 'bg-gray-300'}`}>
+              <button
+                onClick={() => {
+                  const next = !businessHoursEnabled;
+                  setBusinessHoursEnabled(next);
+                  if (settingsLoaded) saveBusinessHours({ enabled: next });
+                }}
+                disabled={savingSettings || !settingsLoaded}
+                className={`relative w-12 h-6 rounded-full transition-colors disabled:opacity-50 ${businessHoursEnabled ? 'bg-green-500' : 'bg-gray-300'}`}
+              >
                 <div className={`absolute w-5 h-5 bg-white dark:bg-gray-300 rounded-full top-0.5 transition-transform shadow-sm ${businessHoursEnabled ? 'translate-x-6' : 'translate-x-0.5'}`} />
               </button>
             </div>
             {businessHoursEnabled && (
-              <div className="space-y-2 mt-4 pt-4 border-t border-gray-100">
-                {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(day => (
-                  <div key={day} className="flex items-center gap-4 text-sm">
-                    <span className="w-24 text-gray-700 dark:text-gray-200 font-medium">{day}</span>
-                    <input type="time" placeholder="Start" className="px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white" />
-                    <span className="text-gray-400">to</span>
-                    <input type="time" placeholder="End" className="px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white" />
-                    <CheckCircle size={16} className="text-green-500" />
-                  </div>
-                ))}
+              <div className="space-y-3 mt-4 pt-4 border-t border-gray-100">
                 <div className="flex items-center gap-4 text-sm">
-                  <span className="w-24 text-gray-700 dark:text-gray-200 font-medium">Sunday</span>
-                  <span className="text-red-500 text-xs font-medium">Closed</span>
+                  <span className="w-24 text-gray-700 dark:text-gray-200 font-medium">Opens at</span>
+                  <input
+                    type="time"
+                    value={businessHoursStart}
+                    onChange={e => setBusinessHoursStart(e.target.value)}
+                    onBlur={() => { if (settingsLoaded) saveBusinessHours({ start: businessHoursStart }); }}
+                    className="px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+                  />
+                  <span className="text-gray-400">to</span>
+                  <input
+                    type="time"
+                    value={businessHoursEnd}
+                    onChange={e => setBusinessHoursEnd(e.target.value)}
+                    onBlur={() => { if (settingsLoaded) saveBusinessHours({ end: businessHoursEnd }); }}
+                    className="px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+                  />
+                  <CheckCircle size={16} className="text-green-500" />
                 </div>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Outside these hours the Away Message is sent automatically. Sunday is treated as a normal day.
+                </p>
               </div>
             )}
           </div>

@@ -60,20 +60,26 @@ export class LeadCaptureService {
       },
     });
 
-    // Send auto-reply via WhatsApp
+    // Send auto-reply via WhatsApp (only when the business has auto-reply enabled)
     try {
       const business = await prisma.business.findUnique({
         where: { id: businessId },
-        select: { name: true, autoReplyMessage: true, phone: true },
+        select: { name: true, autoReplyMessage: true, phone: true, autoReplyEnabled: true },
       });
 
-      const welcomeMessage = business?.autoReplyMessage ||
-        `Hi ${leadData.name}! 👋\n\nThank you for your inquiry about ${leadData.product || 'our products'} on IndiaMART.\n\nWe've received your requirement and our team will get back to you shortly.\n\nFor immediate assistance, please call us at ${business?.phone || 'our office'}.\n\nBest regards,\n${business?.name || 'Our Team'}`;
+      if (business?.autoReplyEnabled) {
+        const welcomeMessage = business.autoReplyMessage ||
+          `Hi ${leadData.name}! 👋\n\nThank you for your inquiry about ${leadData.product || 'our products'} on IndiaMART.\n\nWe've received your requirement and our team will get back to you shortly.\n\nFor immediate assistance, please call us at ${business.phone || 'our office'}.\n\nBest regards,\n${business.name || 'Our Team'}`;
 
-
-      await WhatsAppSendRouter.sendTextMessage(businessId, leadData.phone, welcomeMessage, {
-        messageId: contact.id,
-      });
+        const sendResult = await WhatsAppSendRouter.sendTextMessage(businessId, leadData.phone, welcomeMessage, {
+          contactId: contact.id,
+        });
+        if (sendResult.success) {
+          console.log(`[LeadCapture] IndiaMART auto-reply sent via ${sendResult.channel}`);
+        } else {
+          console.error(`[LeadCapture] IndiaMART auto-reply failed: ${sendResult.error}`);
+        }
+      }
     } catch (error: any) {
       console.error('Failed to send WhatsApp welcome message:', error.message);
     }
@@ -153,19 +159,26 @@ export class LeadCaptureService {
       },
     });
 
-    // Send auto-reply
+    // Send auto-reply (only when the business has auto-reply enabled)
     try {
       const business = await prisma.business.findUnique({
         where: { id: businessId },
-        select: { name: true, autoReplyMessage: true },
+        select: { name: true, autoReplyMessage: true, autoReplyEnabled: true },
       });
 
-      const welcomeMessage = business?.autoReplyMessage ||
-        `Hi ${leadData.name}! 👋\n\nThank you for finding us on JustDial.\n\nWe've received your query about ${leadData.service || 'our services'} and will contact you soon.\n\nBest regards,\n${business?.name || 'Our Team'}`;
+      if (business?.autoReplyEnabled) {
+        const welcomeMessage = business.autoReplyMessage ||
+          `Hi ${leadData.name}! 👋\n\nThank you for finding us on JustDial.\n\nWe've received your query about ${leadData.service || 'our services'} and will contact you soon.\n\nBest regards,\n${business.name || 'Our Team'}`;
 
-      await WhatsAppSendRouter.sendTextMessage(businessId, leadData.phone, welcomeMessage, {
-        messageId: contact.id,
-      });
+        const sendResult = await WhatsAppSendRouter.sendTextMessage(businessId, leadData.phone, welcomeMessage, {
+          contactId: contact.id,
+        });
+        if (sendResult.success) {
+          console.log(`[LeadCapture] JustDial auto-reply sent via ${sendResult.channel}`);
+        } else {
+          console.error(`[LeadCapture] JustDial auto-reply failed: ${sendResult.error}`);
+        }
+      }
     } catch (error: any) {
       console.error('Failed to send WhatsApp message:', error.message);
     }
@@ -223,20 +236,27 @@ export class LeadCaptureService {
       },
     });
 
-    // Send WhatsApp if phone available
+    // Send WhatsApp if phone available and auto-reply is enabled
     if (leadData.phone) {
       try {
         const business = await prisma.business.findUnique({
           where: { id: businessId },
-          select: { name: true, autoReplyMessage: true },
+          select: { name: true, autoReplyMessage: true, autoReplyEnabled: true },
         });
 
-        const welcomeMessage = business?.autoReplyMessage ||
-          `Hi ${leadData.name}! 👋\n\nThanks for your interest! We received your inquiry from our Facebook ad.\n\nOur team will contact you shortly.\n\nBest regards,\n${business?.name || 'Our Team'}`;
+        if (business?.autoReplyEnabled) {
+          const welcomeMessage = business.autoReplyMessage ||
+            `Hi ${leadData.name}! 👋\n\nThanks for your interest! We received your inquiry from our Facebook ad.\n\nOur team will contact you shortly.\n\nBest regards,\n${business.name || 'Our Team'}`;
 
-        await WhatsAppSendRouter.sendTextMessage(businessId, leadData.phone, welcomeMessage, {
-          messageId: contact.id,
-        });
+          const sendResult = await WhatsAppSendRouter.sendTextMessage(businessId, leadData.phone, welcomeMessage, {
+            contactId: contact.id,
+          });
+          if (sendResult.success) {
+            console.log(`[LeadCapture] Facebook auto-reply sent via ${sendResult.channel}`);
+          } else {
+            console.error(`[LeadCapture] Facebook auto-reply failed: ${sendResult.error}`);
+          }
+        }
       } catch (error: any) {
         console.error('Failed to send WhatsApp:', error.message);
       }
@@ -293,20 +313,27 @@ export class LeadCaptureService {
       },
     });
 
-    // Send WhatsApp if phone available
+    // Send WhatsApp if phone available and auto-reply is enabled
     if (leadData.phone) {
       try {
         const business = await prisma.business.findUnique({
           where: { id: businessId },
-          select: { name: true, autoReplyMessage: true },
+          select: { name: true, autoReplyMessage: true, autoReplyEnabled: true },
         });
 
-        const welcomeMessage = business?.autoReplyMessage ||
-          `Hi ${leadData.name}! 👋\n\nThanks for your interest from our Instagram ad!\n\nWe'll get back to you soon.\n\nBest regards,\n${business?.name || 'Our Team'}`;
+        if (business?.autoReplyEnabled) {
+          const welcomeMessage = business.autoReplyMessage ||
+            `Hi ${leadData.name}! 👋\n\nThanks for your interest from our Instagram ad!\n\nWe'll get back to you soon.\n\nBest regards,\n${business.name || 'Our Team'}`;
 
-        await WhatsAppSendRouter.sendTextMessage(businessId, leadData.phone, welcomeMessage, {
-          messageId: contact.id,
-        });
+          const sendResult = await WhatsAppSendRouter.sendTextMessage(businessId, leadData.phone, welcomeMessage, {
+            contactId: contact.id,
+          });
+          if (sendResult.success) {
+            console.log(`[LeadCapture] Instagram auto-reply sent via ${sendResult.channel}`);
+          } else {
+            console.error(`[LeadCapture] Instagram auto-reply failed: ${sendResult.error}`);
+          }
+        }
       } catch (error: any) {
         console.error('Failed to send WhatsApp:', error.message);
       }

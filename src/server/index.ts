@@ -322,6 +322,35 @@ app.use((req, res, next) => {
 // CSRF validation is now per-route via authenticatedCsrf middleware
 // (Global CSRF was broken — it ran before authenticate, so req.user was always undefined)
 
+// Public webhook / lead-capture endpoints validate themselves (per-business webhook
+// secret or intentional public + rate limited) and must not require a user JWT/CSRF
+// token. Every other route on these mounts still goes through authenticate + CSRF.
+const publicLeadRoutePattern = /^\/api\/leads\/(?:indiamart|justdial|facebook|instagram|capture)\/[^/]+\/?$/;
+const publicWhatsAppRoutePatterns = [
+  { method: 'GET', pattern: /^\/api\/whatsapp\/webhook\/[^/]+\/?$/ },
+  { method: 'POST', pattern: /^\/api\/whatsapp\/webhook\/[^/]+\/?$/ },
+  { method: 'GET', pattern: /^\/api\/whatsapp\/callback\/?$/ },
+];
+const isPublicWebhookRequest = (
+  req: any,
+  patterns: Array<{ method: string; pattern: RegExp }>
+) => {
+  const path = req.originalUrl.split('?')[0];
+  return patterns.some(({ method, pattern }) => req.method === method && pattern.test(path));
+};
+const requireLeadsAuth = (req: any, res: any, next: any) => {
+  if (req.method === 'POST' && publicLeadRoutePattern.test(req.originalUrl.split('?')[0])) {
+    return next();
+  }
+  return (authenticatedCsrf as any)(req, res, next);
+};
+const requireWhatsAppAuth = (req: any, res: any, next: any) => {
+  if (isPublicWebhookRequest(req, publicWhatsAppRoutePatterns)) {
+    return next();
+  }
+  return (authenticatedCsrf as any)(req, res, next);
+};
+
 // Public store routes (no auth required)
 app.use('/api', storePublicRoutes);
 app.use('/api/public-booking', publicBookingRoutes);
@@ -347,7 +376,7 @@ app.use('/api/google-business', googleBusinessRoutes);
 app.use('/api/indiamart-email', indiamartEmailRoutes);
 app.use('/api/integrations', integrationsRoutes);
 app.use('/api/intelligence', intelligenceRoutes);
-app.use('/api/leads', authenticatedCsrf, leadsRoutes);
+app.use('/api/leads', requireLeadsAuth, leadsRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/posters', postersRoutes);
 app.use('/api/posts', postsRoutes);
@@ -363,7 +392,7 @@ app.use('/api/super-admin', authenticatedCsrf, superAdminRoutes);
 app.use('/api/team', authenticatedCsrf, teamRoutes);
 app.use('/api/two-factor', twoFactorRoutes);
 app.use('/api/webhooks', webhooksRoutes);
-app.use('/api/whatsapp', authenticatedCsrf, whatsappRoutes);
+app.use('/api/whatsapp', requireWhatsAppAuth, whatsappRoutes);
 app.use('/api/whatsapp-media/cleanup', whatsappMediaCleanupRoutes);
 app.use('/api/whatsapp-catalog', whatsappCatalogRoutes);
 app.use('/api/workflows', authenticatedCsrf, workflowRoutes);

@@ -100,83 +100,97 @@ export async function handleIncomingMessage(
       data: { lastMessageAt: new Date(), lastActivity: new Date() },
     });
 
-    // 1. Check if autopilot is enabled
+    // 1. Load automation settings + business config
     const autopilot = await prisma.autopilotSettings.findFirst({
       where: { businessId },
     });
 
     const business = await prisma.business.findUnique({
       where: { id: businessId },
-      select: { autoReplyEnabled: true, autoReplyMessage: true, name: true },
-    });
-
-    // 2. Check keyword-based auto-replies first
-    const keywordReply = await prisma.autoReply.findFirst({
-      where: {
-        businessId,
-        isActive: true,
-        keyword: {
-          path: '$',
-          array_contains: messageText.toLowerCase(),
-        } as any,
+      select: {
+        autoReplyEnabled: true,
+        autoReplyMessage: true,
+        businessHours: true,
+        timezone: true,
+        name: true,
       },
     });
 
+    const normalizedText = (messageText || '').trim().toLowerCase();
+
+    // 2. Check keyword-based auto-replies first.
+    // NOTE: AutoReply.keyword is a plain String column (not JSON), so fetch active
+    // rules and match in JS using the rule's matchType.
+    const autoReplyRules = await prisma.autoReply.findMany({
+      where: { businessId, isActive: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    const keywordReply = autoReplyRules.find((rule) => {
+      const keyword = (rule.keyword || '').trim().toLowerCase();
+      if (!keyword) return false;
+      const matchType = (rule.matchType || 'exact').toLowerCase();
+      if (matchType === 'contains') return normalizedText.includes(keyword);
+      if (matchType === 'startswith' || matchType === 'starts_with') return normalizedText.startsWith(keyword);
+      return normalizedText === keyword;
+    });
+
+    const sendReply = async (replyType: string, replyText: string) => {
+      const sent = await sendAutoReply(businessId, senderPhone, replyText, contact.id);
+      result.replied = sent.success;
+      result.response = replyText;
+      result.channel = replyType;
+      if (sent.success) {
+        console.log(`[AutoReply] Sent ${replyType} reply via ${sent.channel || 'unknown'} for business ${businessId}`);
+      } else {
+        result.error = sent.error || `Failed to send ${replyType} reply`;
+        console.error(`[AutoReply] Failed to send ${replyType} reply for business ${businessId}: ${result.error}`);
+      }
+      return sent;
+    };
+
     if (keywordReply) {
-      await sendAutoReply(businessId, senderPhone, keywordReply.response, contact.id);
-      result.replied = true;
-      result.response = keywordReply.response;
-      result.channel = 'keyword';
-      const timestamps = autoReplyRateMap.get(rateKey) || [];
-      timestamps.push(Date.now());
-      autoReplyRateMap.set(rateKey, timestamps.filter((t) => Date.now() - t < 3600000));
-      return result;
-    }
+      await sendReply('keyword', keywordReply.response);
+    } else {
+      // 3. Check business hours (AutopilotSettings.businessHoursOnly OR Business.businessHours.enabled)
+      const businessHours = (business?.businessHours && typeof business.businessHours === 'object')
+        ? (business.businessHours as any)
+        : null;
+      const businessHoursEnabled = autopilot?.businessHoursOnly === true || businessHours?.enabled === true;
+      const outsideBusinessHours = businessHoursEnabled
+        ? isOutsideBusinessHours(businessHours, business?.timezone)
+        : false;
 
-    // 3. Check business hours
-    if (autopilot?.businessHoursOnly) {
-      const now = new Date();
-      const hour = now.getHours();
-      if (hour < 9 || hour >= 18) {
-        // Outside business hours — send scheduled response
-        if (autopilot.welcomeMessage) {
-          const afterHoursMsg = `Thanks for reaching out! Our business hours are 9 AM - 6 PM. We'll get back to you soon.\n\n${autopilot.welcomeMessage}`;
-          await sendAutoReply(businessId, senderPhone, afterHoursMsg, contact.id);
-          result.replied = true;
-          result.response = afterHoursMsg;
-          result.channel = 'after_hours';
-          const timestamps = autoReplyRateMap.get(rateKey) || [];
-          timestamps.push(Date.now());
-          autoReplyRateMap.set(rateKey, timestamps.filter((t) => Date.now() - t < 3600000));
+      if (outsideBusinessHours) {
+        // Outside business hours — send away/after-hours response when configured
+        const awayMessage = (typeof businessHours?.awayMessage === 'string' && businessHours.awayMessage.trim())
+          ? businessHours.awayMessage
+          : autopilot?.welcomeMessage
+            ? `Thanks for reaching out! Our business hours are 9 AM - 6 PM. We'll get back to you soon.\n\n${autopilot.welcomeMessage}`
+            : null;
+        if (awayMessage) {
+          await sendReply('after_hours', awayMessage);
         }
-        return result;
+      } else {
+        // 4. AI auto-reply only when explicitly enabled for the business
+        const aiEnabled = autopilot?.aiEnabled === true && business?.autoReplyEnabled === true;
+        if (aiEnabled) {
+          const aiResponse = await generateAIResponse(businessId, contact, messageText, autopilot);
+          if (aiResponse) {
+            await sendReply('ai', aiResponse);
+          }
+        }
+
+        // 5. Static auto-reply: primary when AI is off, fallback when AI returns nothing
+        if (!result.response && business?.autoReplyEnabled && business?.autoReplyMessage) {
+          const reply = business.autoReplyMessage
+            .replace(/{{name}}/g, contact.name || 'Customer')
+            .replace(/{{business}}/g, business.name || 'Business');
+          await sendReply('static', reply);
+        }
       }
     }
 
-    // 4. AI auto-reply if enabled
-    const shouldUseAI = autopilot?.aiEnabled !== false && business?.autoReplyEnabled !== false;
-
-    if (shouldUseAI) {
-      const aiResponse = await generateAIResponse(businessId, contact, messageText, autopilot);
-
-      if (aiResponse) {
-        await sendAutoReply(businessId, senderPhone, aiResponse, contact.id);
-        result.replied = true;
-        result.response = aiResponse;
-        result.channel = 'ai';
-      }
-    } else if (business?.autoReplyEnabled && business?.autoReplyMessage) {
-      // Static auto-reply
-      const reply = business.autoReplyMessage
-        .replace(/{{name}}/g, contact.name || 'Customer')
-        .replace(/{{business}}/g, business.name || 'Business');
-      await sendAutoReply(businessId, senderPhone, reply, contact.id);
-      result.replied = true;
-      result.response = reply;
-      result.channel = 'static';
-    }
-
-    // 5. Trigger workflows
+    // 6. Trigger workflows
     try {
       const conversationHistory = await prisma.message.findMany({
         where: { contactId: contact.id, businessId },
@@ -282,19 +296,55 @@ async function generateAIResponse(
   }
 }
 
+// Check whether the current time falls outside the configured business hours
+function isOutsideBusinessHours(businessHours: any, timezone?: string | null): boolean {
+  const parseTime = (value: any, fallback: number): number => {
+    if (typeof value !== 'string') return fallback;
+    const match = value.match(/^(\d{1,2}):(\d{2})$/);
+    if (!match) return fallback;
+    return Math.min(23, parseInt(match[1], 10)) * 60 + Math.min(59, parseInt(match[2], 10));
+  };
+  const start = parseTime(businessHours?.start, 9 * 60);
+  const end = parseTime(businessHours?.end, 18 * 60);
+  if (start === end) return false; // 24-hour schedule
+
+  let minutes = new Date().getHours() * 60 + new Date().getMinutes();
+  if (timezone) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: timezone,
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      }).formatToParts(new Date());
+      const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? NaN) % 24;
+      const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? NaN);
+      if (!Number.isNaN(hour) && !Number.isNaN(minute)) minutes = hour * 60 + minute;
+    } catch {
+      // Fall back to server local time on invalid timezone
+    }
+  }
+
+  if (start < end) return minutes < start || minutes >= end;
+  return minutes < start && minutes >= end; // overnight schedule
+}
+
 // Send auto-reply via WhatsApp
 async function sendAutoReply(
   businessId: string,
   to: string,
   message: string,
   contactId: string
-): Promise<boolean> {
+): Promise<{ success: boolean; channel?: string; error?: string }> {
   try {
     const result = await WhatsAppSendRouter.sendTextMessage(businessId, to, message, { messageId: contactId });
-    return result.success;
+    if (!result.success) {
+      console.error(`[AutoReply] Send failed: ${result.error || 'unknown error'}`);
+    }
+    return { success: result.success, channel: result.channel, error: result.error };
   } catch (err: any) {
     console.error('[AutoReply] Send failed:', err.message);
-    return false;
+    return { success: false, error: err.message };
   }
 }
 
@@ -314,14 +364,25 @@ export async function handleLeadCapture(
       ...leadData,
     });
 
-    // Send welcome message if phone available
-    const autopilot = await prisma.autopilotSettings.findFirst({ where: { businessId } });
-    if (autopilot?.welcomeMessage && leadData.phone) {
+    // Send welcome message if phone available and auto-reply is enabled
+    const [autopilot, business] = await Promise.all([
+      prisma.autopilotSettings.findFirst({ where: { businessId } }),
+      prisma.business.findUnique({
+        where: { id: businessId },
+        select: { name: true, autoReplyEnabled: true },
+      }),
+    ]);
+    if (autopilot?.welcomeMessage && leadData.phone && business?.autoReplyEnabled) {
       const welcomeMsg = autopilot.welcomeMessage
         .replace(/{{name}}/g, leadData.name || 'there')
-        .replace(/{{business}}/g, (await prisma.business.findUnique({ where: { id: businessId } }))?.name || '');
+        .replace(/{{business}}/g, business.name || '');
 
-      await sendAutoReply(businessId, leadData.phone, welcomeMsg, contactId);
+      const sent = await sendAutoReply(businessId, leadData.phone, welcomeMsg, contactId);
+      if (sent.success) {
+        console.log(`[LeadCapture] Welcome WhatsApp sent via ${sent.channel || 'unknown'} for ${source}`);
+      } else {
+        console.error(`[LeadCapture] Welcome WhatsApp failed for ${source}: ${sent.error || 'unknown error'}`);
+      }
     }
   } catch (err: any) {
     console.error('[LeadCapture] Workflow trigger failed:', err.message);

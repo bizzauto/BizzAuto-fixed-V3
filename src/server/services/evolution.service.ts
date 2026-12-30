@@ -565,7 +565,7 @@ export class EvolutionApiService {
     businessId: string,
     to: string,
     message: string,
-    options: { delay?: number; linkPreview?: boolean } = {}
+    options: { delay?: number; linkPreview?: boolean; contactId?: string } = {}
   ): Promise<any> {
     const config = await this.getConfig(businessId);
     const formattedNumber = this.formatPhone(to);
@@ -583,14 +583,14 @@ export class EvolutionApiService {
       );
 
       await prisma.message.create({
-        data: { businessId, direction: 'outbound', type: 'text', content: message, waMessageId: response.data?.key?.id, status: 'sent' },
+        data: { businessId, contactId: options.contactId, direction: 'outbound', type: 'text', content: message, waMessageId: response.data?.key?.id, status: 'sent' },
       });
       await prisma.business.update({ where: { id: businessId }, data: { totalMessages: { increment: 1 } } });
 
       return response.data;
     } catch (error: any) {
       await prisma.message.create({
-        data: { businessId, direction: 'outbound', type: 'text', content: message, status: 'failed', error: error.response?.data?.message || error.message },
+        data: { businessId, contactId: options.contactId, direction: 'outbound', type: 'text', content: message, status: 'failed', error: error.response?.data?.message || error.message },
       });
       throw error;
     }

@@ -1366,14 +1366,29 @@ router.get('/auto-replies', authenticate, async (req: AuthRequest, res: Response
 });
 
 // Create auto-reply
+const AUTO_REPLY_MATCH_TYPES = ['exact', 'contains', 'startsWith', 'starts_with'];
+
+function normalizeAutoReplyMatchType(value: any): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  const matchType = String(value).trim().toLowerCase();
+  return AUTO_REPLY_MATCH_TYPES.includes(matchType) ? matchType : null;
+}
+
 router.post('/auto-replies', authenticate, requireFeatureRole, async (req: AuthRequest, res: Response) => {
   try {
-    const { keyword, response, isActive = true } = req.body;
+    const { keyword, response, isActive = true, matchType } = req.body;
 
     if (!keyword || !response) {
       return res.status(400).json({
         success: false,
         error: 'Keyword and response are required',
+      });
+    }
+
+    if (matchType !== undefined && normalizeAutoReplyMatchType(matchType) === null) {
+      return res.status(400).json({
+        success: false,
+        error: `Invalid matchType. Allowed values: ${AUTO_REPLY_MATCH_TYPES.join(', ')}`,
       });
     }
 
@@ -1383,6 +1398,7 @@ router.post('/auto-replies', authenticate, requireFeatureRole, async (req: AuthR
         keyword,
         response,
         isActive,
+        ...(matchType !== undefined && { matchType: normalizeAutoReplyMatchType(matchType) || 'exact' }),
       },
     });
 
@@ -1404,7 +1420,14 @@ router.post('/auto-replies', authenticate, requireFeatureRole, async (req: AuthR
 router.put('/auto-replies/:id', authenticate, requireFeatureRole, async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
-    const { keyword, response, isActive } = req.body;
+    const { keyword, response, isActive, matchType } = req.body;
+
+    if (matchType !== undefined && normalizeAutoReplyMatchType(matchType) === null) {
+      return res.status(400).json({
+        success: false,
+        error: `Invalid matchType. Allowed values: ${AUTO_REPLY_MATCH_TYPES.join(', ')}`,
+      });
+    }
 
     const autoReply = await prisma.autoReply.findFirst({
       where: {
@@ -1426,6 +1449,7 @@ router.put('/auto-replies/:id', authenticate, requireFeatureRole, async (req: Au
         ...(keyword && { keyword }),
         ...(response && { response }),
         ...(isActive !== undefined && { isActive }),
+        ...(matchType !== undefined && { matchType: normalizeAutoReplyMatchType(matchType) || 'exact' }),
       },
     });
 
