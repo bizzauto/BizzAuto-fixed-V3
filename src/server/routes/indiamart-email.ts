@@ -1,3 +1,4 @@
+import { tlsOptions } from '../utils/tls.js';
 import { Router, Response } from 'express';
 import { prisma } from '../db.js';
 import { authenticate } from '../middleware/auth.js';
@@ -9,6 +10,93 @@ import { encrypt, decrypt } from '../utils/auth.js';
 import { simpleParser } from 'mailparser';
 
 const router = Router();
+
+/**
+ * Map raw IMAP errors to actionable messages.
+ *
+ * Gmail rejects normal account passwords over IMAP — only App Passwords work,
+ * and IMAP access must be explicitly enabled. The old generic
+ * "Invalid credentials (Failure)" gave users no way to know what to fix.
+ */
+function imapErrorHint(err: any, host?: string): string {
+  const raw = String(err?.message || err || '');
+  if (/invalid credentials|authenticationfailed|login failed|authentication required|username and password/i.test(raw)) {
+    return (
+      `Login rejected by the mail server (${raw}). ` +
+      `For Gmail, your normal password will NOT work over IMAP — you must use a 16-character App Password: ` +
+      `1) Turn ON 2-Step Verification, 2) create an App Password at myaccount.google.com/apppasswords, ` +
+      `3) Gmail Settings → "Forwarding and POP/IMAP" → IMAP access → Enable, ` +
+      `4) paste the App Password here (spaces are removed automatically).`
+    );
+  }
+  if (/enotfound|getaddrinfo|econnrefused|etimedout|ehostunreach|err_socket_connection/i.test(raw)) {
+    return (
+      `Cannot reach the IMAP server${host ? ` (${host})` : ''}: ${raw}. ` +
+      `Check the IMAP host — IndiaMART does not run a public IMAP server. ` +
+      `Connect the mailbox that receives your IndiaMART enquiry emails (for Gmail use imap.gmail.com, port 993, SSL on).`
+    );
+  }
+  if (/timeout/i.test(raw)) {
+    return `Connection timed out: ${raw}. Check the IMAP host/port (Gmail: imap.gmail.com:993) and try again.`;
+  }
+  return raw;
+}
+
+/**
+ * Shared IMAP login test used by /connect and /setup (test-then-persist).
+ * Never throws — always resolves with { ok, error?, folders? }.
+ */
+function testImapConnection(opts: {
+  imapHost: string;
+  imapPort?: number;
+  email: string;
+  password: string;
+  useSSL?: boolean;
+  timeoutMs?: number;
+}): Promise<{ ok: boolean; error?: any; folders?: string[] }> {
+  const timeoutMs = opts.timeoutMs || 25000;
+  return new Promise((resolve) => {
+    let settled = false;
+    let imap: any = null;
+    const finish = (v: { ok: boolean; error?: any; folders?: string[] }) => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        try { imap && imap.end(); } catch {}
+        resolve(v);
+      }
+    };
+    const timer = setTimeout(
+      () => finish({ ok: false, error: new Error(`Connection timeout — server did not respond within ${Math.round(timeoutMs / 1000)}s`) }),
+      timeoutMs
+    );
+    (async () => {
+      try {
+        const Imap = (await import('imap')).default as any;
+        imap = new Imap({
+          user: opts.email,
+          password: opts.password,
+          host: opts.imapHost,
+          port: opts.imapPort || 993,
+          tls: opts.useSSL !== false,
+          tlsOptions: tlsOptions(),
+          connTimeout: Math.min(timeoutMs, 15000),
+          authTimeout: Math.min(timeoutMs, 15000),
+        });
+        imap.once('ready', () => {
+          imap.getBoxes((err: any, boxes: any) => {
+            if (err) finish({ ok: false, error: err });
+            else finish({ ok: true, folders: Object.keys(boxes || {}) });
+          });
+        });
+        imap.once('error', (err: any) => finish({ ok: false, error: err }));
+        imap.connect();
+      } catch (e: any) {
+        finish({ ok: false, error: e });
+      }
+    })();
+  });
+}
 
 /**
  * POST /api/indiamart/setup
@@ -37,6 +125,24 @@ router.post('/setup', authenticate, async (req: any, res: Response) => {
 
     // Clean password - remove spaces (Gmail App Passwords have spaces)
     const cleanPassword = password.replace(/\s/g, '');
+
+    // Test-then-persist: verify the IMAP login BEFORE saving anything, so a
+    // broken config never lands in the DB and the user sees the real error.
+    const testResult = await testImapConnection({
+      imapHost,
+      imapPort: imapPort || 993,
+      email,
+      password: cleanPassword,
+      useSSL,
+      timeoutMs: 25000,
+    });
+    if (!testResult.ok) {
+      console.warn(`[IndiaMART setup] connection test failed for ${email}@${imapHost}:`, testResult.error?.message);
+      return res.status(400).json({
+        success: false,
+        error: imapErrorHint(testResult.error, imapHost),
+      });
+    }
 
     // Save email config (encrypted)
     const emailConfig = {
@@ -163,7 +269,7 @@ router.post('/debug-emails', authenticate, async (req: any, res: Response) => {
       host: config.imapHost || 'imap.gmail.com',
       port: config.imapPort || 993,
       tls: config.useSSL !== false,
-      tlsOptions: { rejectUnauthorized: false },
+      tlsOptions: tlsOptions(),
       connTimeout: 30000,
       authTimeout: 20000,
     });
@@ -247,7 +353,7 @@ router.post('/debug-emails', authenticate, async (req: any, res: Response) => {
 
       imap.once('error', (err) => {
         console.log('[Debug] IMAP error:', err.message);
-        safeResolve({ error: err.message });
+        safeResolve({ error: imapErrorHint(err, config.imapHost) });
       });
 
       imap.connect();
@@ -294,7 +400,7 @@ router.post('/test-gmail', authenticate, async (req: any, res: Response) => {
       host: 'imap.gmail.com',
       port: 993,
       tls: true,
-      tlsOptions: { rejectUnauthorized: false },
+      tlsOptions: tlsOptions(),
       connTimeout: 30000,
       authTimeout: 20000,
     });
@@ -392,8 +498,7 @@ router.post('/test-gmail', authenticate, async (req: any, res: Response) => {
         console.error('[TestGmail] IMAP error:', err.message);
         safeResolve({ 
           success: false, 
-          error: `IMAP error: ${err.message}`,
-          hint: 'Check email and App Password. For Gmail, use App Password from myaccount.google.com/apppasswords'
+          error: imapErrorHint(err, 'imap.gmail.com')
         });
       });
 
@@ -475,7 +580,7 @@ router.post('/simple-sync', authenticate, async (req: any, res: Response) => {
     console.error('[SimpleSync] Error:', error);
     res.status(500).json({
       success: false,
-      error: error.message,
+      error: imapErrorHint(error),
     });
   }
 });
@@ -570,8 +675,7 @@ router.post('/sync', authenticate, async (req: any, res: Response) => {
     console.error('IndiaMART sync error:', error);
     res.status(500).json({
       success: false,
-      error: error.message,
-      hint: 'Check email credentials and IMAP settings',
+      error: imapErrorHint(error),
     });
   }
 });
@@ -628,8 +732,7 @@ router.post('/test-connection', authenticate, async (req: any, res: Response) =>
     console.error('Test connection error:', error);
     res.status(500).json({
       success: false,
-      error: error.message,
-      hint: 'Check IMAP host, port, email and password. For Gmail, use App Password.',
+      error: imapErrorHint(error),
     });
   }
 });
@@ -895,48 +998,29 @@ router.post('/connect', authenticate, async (req: any, res: Response) => {
       });
     }
 
-    // Test connection
-    const Imap = (await import('imap')).default as any;
-    const imap = new Imap({
-      user: email,
-      password: password,
-      host: imapHost,
-      port: imapPort || 993,
-      tls: useSSL,
-      tlsOptions: { rejectUnauthorized: false },
-      connTimeout: 10000,
+    // Test connection (spaces stripped — Gmail App Passwords arrive as "abcd efgh ijkl mnop")
+    const result = await testImapConnection({
+      imapHost,
+      imapPort: imapPort || 993,
+      email,
+      password: String(password).replace(/\s/g, ''),
+      useSSL,
+      timeoutMs: 25000,
     });
 
-    return new Promise<void>((resolve) => {
-      imap.once('ready', () => {
-        imap.getBoxes((err, boxes) => {
-          imap.end();
-          if (err) {
-            res.json({
-              success: false,
-              error: `Connection failed: ${err.message}`,
-            });
-          } else {
-            res.json({
-              success: true,
-              message: 'Connection successful!',
-              folders: Object.keys(boxes || {}),
-            });
-          }
-          resolve();
-        });
+    if (result.ok) {
+      res.json({
+        success: true,
+        message: 'Connection successful!',
+        folders: result.folders,
       });
-
-      imap.once('error', (err) => {
-        res.json({
-          success: false,
-          error: `Connection failed: ${err.message}`,
-        });
-        resolve();
+    } else {
+      console.warn(`[IndiaMART connect] test failed for ${email}@${imapHost}:`, result.error?.message);
+      res.json({
+        success: false,
+        error: imapErrorHint(result.error, imapHost),
       });
-
-      imap.connect();
-    });
+    }
   } catch (error: any) {
     res.status(500).json({
       success: false,

@@ -586,7 +586,7 @@ export default function LeadGenerationPage(){
  <div className="grid grid-cols-2 gap-4">
  <div>
  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">IMAP Host</label>
- <input type="text" value={imForm.imapHost} onChange={e=>setImForm({...imForm,imapHost:e.target.value})} className={inp} placeholder="imap.indiamart.com"/>
+ <input type="text" value={imForm.imapHost} onChange={e=>setImForm({...imForm,imapHost:e.target.value})} className={inp} placeholder="imap.gmail.com"/>
  </div>
  <div>
  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">IMAP Port</label>
@@ -620,7 +620,7 @@ export default function LeadGenerationPage(){
  </div>
 
  <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-3">
- <p className="text-sm text-yellow-700 dark:text-yellow-300">For Gmail, use <a href="https://myaccount.google.com/apppasswords" target="_blank" className="underline">App Password</a></p>
+ <p className="text-sm text-yellow-700 dark:text-yellow-300">For Gmail: your normal password will NOT work over IMAP. Turn ON 2-Step Verification, then create a 16-character <a href="https://myaccount.google.com/apppasswords" target="_blank" className="underline">App Password</a>, and enable IMAP under Gmail Settings → Forwarding and POP/IMAP. Spaces in the App Password are handled automatically.</p>
  </div>
 
  <div className="flex gap-3 pt-2">
