@@ -14,6 +14,29 @@ const POSTER_SIZES: Record<string, { width: number; height: number; openrouter: 
 };
 
 /**
+ * Render an image with the free Pollinations service (no key needed).
+ * Keeps prompts short and retries once — the free tier rate-limits long prompts.
+ * Note: no model= param — flux/turbo are paid on the free tier (402);
+ * the default free model serves image/jpeg without a key.
+ */
+async function freeRenderUrl(prompt: string): Promise<string> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const shortPrompt = prompt.length > 220 ? prompt.substring(0, 220).replace(/[,\s]+$/, '') : prompt;
+      const encoded = encodeURIComponent(shortPrompt);
+      const candidate = `https://image.pollinations.ai/prompt/${encoded}?seed=${Date.now() + attempt}`;
+      const checkRes = await fetch(candidate, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(30000) });
+      if (!checkRes.ok) throw new Error(`Pollinations returned ${checkRes.status}`);
+      return candidate;
+    } catch (e: any) {
+      console.warn(`Pollinations.ai attempt ${attempt + 1} failed:`, e.message);
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 6000));
+    }
+  }
+  return '';
+}
+
+/**
  * Try the business's saved AI provider key (same connection as the AI chatbot)
  * before falling back to the platform chain. Returns a ready imageUrl, or an
  * enhancedPrompt to render with the free image service, or null.
@@ -199,24 +222,9 @@ router.post('/generate-image', authenticate, async (req: AuthRequest, res: Respo
       fullPrompt = byok.enhancedPrompt;
     }
 
-    // 1) Try Pollinations.ai (free basic tier) — keeps prompts short and retries,
-    //    because the free tier 429s on long/complex prompts from time to time.
+    // 1) Try Pollinations.ai (free basic tier — no key needed)
     if (!imageUrl) {
-      for (let attempt = 0; attempt < 2 && !imageUrl; attempt++) {
-        try {
-          const shortPrompt = fullPrompt.length > 220 ? fullPrompt.substring(0, 220).replace(/[,\s]+$/, '') : fullPrompt;
-          const encoded = encodeURIComponent(shortPrompt);
-          const candidate = `https://image.pollinations.ai/prompt/${encoded}?model=flux&seed=${Date.now() + attempt}`;
-          // Verify the URL is reachable
-          const checkRes = await fetch(candidate, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(30000) });
-          if (!checkRes.ok) throw new Error(`Pollinations returned ${checkRes.status}`);
-          imageUrl = candidate;
-        } catch (pollErr: any) {
-          console.warn(`Pollinations.ai attempt ${attempt + 1} failed:`, pollErr.message);
-          imageUrl = '';
-          if (attempt === 0) await new Promise((r) => setTimeout(r, 6000));
-        }
-      }
+      imageUrl = await freeRenderUrl(fullPrompt);
       if (!imageUrl) console.warn('Pollinations.ai exhausted, trying OpenRouter');
     }
 
@@ -323,18 +331,25 @@ router.post('/generate', authenticate, async (req: AuthRequest, res: Response) =
       : template.category === 'whatsapp' ? 'story'
       : 'landscape';
 
-    // Generate the poster image via AI — saved BYOK key first, platform chain as fallback
+    // Generate the poster image via AI — saved BYOK key first, free service as fallback
     let imageUrl = '';
     const byok = await byokPosterImage(businessId, prompt, format);
     if (byok?.imageUrl) {
       imageUrl = byok.imageUrl;
     } else {
       if (byok?.enhancedPrompt) prompt = byok.enhancedPrompt;
-      const generated = await AIService.generatePoster(prompt, {
-        format: format as any,
-        businessId,
-      });
-      imageUrl = generated.imageUrl;
+      imageUrl = await freeRenderUrl(prompt);
+      if (!imageUrl) {
+        try {
+          const generated = await AIService.generatePoster(prompt, {
+            format: format as any,
+            businessId,
+          });
+          imageUrl = generated.imageUrl;
+        } catch (genErr: any) {
+          console.warn('[Posters] template fallback chain failed:', genErr.message);
+        }
+      }
     }
 
     // Increment usage count
@@ -439,11 +454,18 @@ router.get('/:id/download', authenticate, async (req: AuthRequest, res: Response
       imageUrl = byokDl.imageUrl;
     } else {
       if (byokDl?.enhancedPrompt) prompt = byokDl.enhancedPrompt;
-      const generated = await AIService.generatePoster(prompt, {
-        format: format as any,
-        businessId,
-      });
-      imageUrl = generated.imageUrl;
+      imageUrl = await freeRenderUrl(prompt);
+      if (!imageUrl) {
+        try {
+          const generated = await AIService.generatePoster(prompt, {
+            format: format as any,
+            businessId,
+          });
+          imageUrl = generated.imageUrl;
+        } catch (genErr: any) {
+          console.warn('[Posters] download fallback chain failed:', genErr.message);
+        }
+      }
     }
 
     // Deduct AI credit atomically
