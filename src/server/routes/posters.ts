@@ -199,16 +199,25 @@ router.post('/generate-image', authenticate, async (req: AuthRequest, res: Respo
       fullPrompt = byok.enhancedPrompt;
     }
 
-    // 1) Try Pollinations.ai (free basic tier — no custom params)
-    if (!imageUrl) try {
-      const encoded = encodeURIComponent(fullPrompt);
-      imageUrl = `https://image.pollinations.ai/prompt/${encoded}?model=flux&seed=${Date.now()}`;
-      // Verify the URL is reachable
-      const checkRes = await fetch(imageUrl, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(30000) });
-      if (!checkRes.ok) throw new Error(`Pollinations returned ${checkRes.status}`);
-    } catch (pollErr: any) {
-      console.warn('Pollinations.ai failed, trying OpenRouter:', pollErr.message);
-      imageUrl = '';
+    // 1) Try Pollinations.ai (free basic tier) — keeps prompts short and retries,
+    //    because the free tier 429s on long/complex prompts from time to time.
+    if (!imageUrl) {
+      for (let attempt = 0; attempt < 2 && !imageUrl; attempt++) {
+        try {
+          const shortPrompt = fullPrompt.length > 220 ? fullPrompt.substring(0, 220).replace(/[,\s]+$/, '') : fullPrompt;
+          const encoded = encodeURIComponent(shortPrompt);
+          const candidate = `https://image.pollinations.ai/prompt/${encoded}?model=flux&seed=${Date.now() + attempt}`;
+          // Verify the URL is reachable
+          const checkRes = await fetch(candidate, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(30000) });
+          if (!checkRes.ok) throw new Error(`Pollinations returned ${checkRes.status}`);
+          imageUrl = candidate;
+        } catch (pollErr: any) {
+          console.warn(`Pollinations.ai attempt ${attempt + 1} failed:`, pollErr.message);
+          imageUrl = '';
+          if (attempt === 0) await new Promise((r) => setTimeout(r, 6000));
+        }
+      }
+      if (!imageUrl) console.warn('Pollinations.ai exhausted, trying OpenRouter');
     }
 
     // 2) Fallback: OpenRouter image generation

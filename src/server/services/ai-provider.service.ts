@@ -526,7 +526,8 @@ export async function posterImageWithUserKey(
     ], { maxTokens: 300, temperature: 0.7 });
     const trimmed = (enhanced || '').trim();
     if (trimmed) {
-      return { enhancedPrompt: trimmed.slice(0, 600), source: `byok-${cfg.provider}-prompt` };
+      // Keep it short — the free image renderer (Pollinations) 429s on long prompts
+      return { enhancedPrompt: trimmed.slice(0, 220).replace(/[,\s]+$/, ''), source: `byok-${cfg.provider}-prompt` };
     }
   } catch (e: any) {
     console.warn('[BYOK] poster prompt enhancement failed:', e.message);
