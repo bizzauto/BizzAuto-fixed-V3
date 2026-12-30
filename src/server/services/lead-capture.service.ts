@@ -97,7 +97,10 @@ export class LeadCaptureService {
             <p>We have received your inquiry about <strong>${leadData.product || 'our products'}</strong> on IndiaMART.</p>
             <p>Our team will review your requirement and get back to you within 24 hours.</p>
             <p>Best regards,<br/>Your Business Team</p>
-          `
+          `,
+          undefined,
+          undefined,
+          businessId
         );
       } catch (error: any) {
         console.error('Failed to send email:', error.message);

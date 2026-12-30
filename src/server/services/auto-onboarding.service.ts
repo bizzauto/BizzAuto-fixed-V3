@@ -276,7 +276,10 @@ Thank you for choosing BizzAuto! 🙏`;
       await EmailService.sendEmail(
         contact.email,
         '🎉 Welcome to BizzAuto - Payment Confirmed!',
-        html
+        html,
+        undefined,
+        undefined,
+        contact.businessId
       );
     } catch (error: any) {
       console.error(`[AutoOnboarding] Email error:`, error.message);

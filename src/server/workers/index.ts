@@ -171,7 +171,7 @@ emailWorker = new Worker(
   async (job: Job) => {
     const { businessId, to, subject, text, html, attachments } = job.data;
 
-    return await EmailService.sendEmail(to, subject, html || text || '');
+    return await EmailService.sendEmail(to, subject, html || text || '', undefined, undefined, businessId);
   },
   {
     connection: redisConnection,

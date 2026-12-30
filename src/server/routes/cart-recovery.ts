@@ -350,7 +350,10 @@ router.post('/:id/remind', authenticate, async (req: AuthRequest, res: Response)
         await EmailService.sendEmail(
           contact.email,
           'You left items in your cart!',
-          `<p>Hi ${contact.name || 'there'},</p><p>${defaultMessage.replace(/\n/g, '<br/>')}</p>`
+          `<p>Hi ${contact.name || 'there'},</p><p>${defaultMessage.replace(/\n/g, '<br/>')}</p>`,
+          undefined,
+          undefined,
+          businessId
         );
         sendSuccess = true;
       } else if ((reminderChannel === 'sms' || reminderChannel === 'whatsapp') && contact.phone) {

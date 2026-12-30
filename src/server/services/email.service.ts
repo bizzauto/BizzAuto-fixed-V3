@@ -1,4 +1,6 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { Transporter } from 'nodemailer';
+import { tlsOptions } from '../utils/tls.js';
+import { encryptField, decryptField } from './secrets.service.js';
 import { prisma } from '../db.js';
 
 /**
@@ -6,12 +8,12 @@ import { prisma } from '../db.js';
  * Handles password reset, welcome, and other transactional emails
  */
 export class EmailService {
-  private static transporter: nodemailer.Transporter | null = null;
+  private static transporter: Transporter | null = null;
 
   /**
    * Initialize SMTP transporter
    */
-  static getTransporter(): nodemailer.Transporter {
+  static getTransporter(): Transporter {
     if (!this.transporter) {
       this.transporter = nodemailer.createTransport({
         host: process.env.SMTP_HOST || 'smtp.gmail.com',
@@ -21,9 +23,7 @@ export class EmailService {
           user: process.env.SMTP_USER,
             pass: process.env.SMTP_PASS,
         },
-        tls: {
-          rejectUnauthorized: false,
-        },
+        tls: tlsOptions(),
       });
     }
     return this.transporter;
@@ -188,7 +188,7 @@ export class EmailService {
           user: config.user,
           pass: config.pass,
         },
-        tls: { rejectUnauthorized: false },
+        tls: tlsOptions(),
       });
       await testTransporter.verify();
       return { success: true };
@@ -198,23 +198,224 @@ export class EmailService {
   }
 
   /**
+   * Saved per-business SMTP configuration (Integration row `email_smtp`).
+   * `pass` is decrypted on read; stored encrypted with the `enc:` prefix.
+   * Legacy plaintext rows are still readable (decryptField passes them through).
+   */
+  static async getStoredSmtpConfig(businessId: string): Promise<{
+    host: string;
+    port: number;
+    secure: boolean;
+    user: string;
+    pass: string;
+    fromEmail?: string;
+    fromName?: string;
+    provider?: string;
+    keyHint?: string;
+    lastTest?: { at: string; ok: boolean; error?: string };
+  } | null> {
+    const row = await prisma.integration.findUnique({
+      where: { businessId_type: { businessId, type: 'email_smtp' } },
+    });
+    if (!row) return null;
+    const cfg = (row.config || {}) as any;
+    if (!cfg.host) return null;
+    return {
+      host: cfg.host,
+      port: Number(cfg.port) || 587,
+      secure: Boolean(cfg.secure),
+      user: cfg.user || '',
+      pass: decryptField(cfg.pass) || '',
+      fromEmail: cfg.fromEmail || undefined,
+      fromName: cfg.fromName || undefined,
+      provider: cfg.provider || 'smtp',
+      keyHint: cfg.keyHint || undefined,
+      lastTest: cfg.lastTest || undefined,
+    };
+  }
+
+  /**
+   * Save per-business SMTP configuration.
+   * - Password is encrypted at rest and never returned by any API.
+   * - Empty `pass` keeps the previously stored password (re-saving other fields
+   *   without re-typing the password must not wipe it).
+   * - `keyHint` = last 4 chars of the password — the only password trace the UI shows.
+   * - Changing the password clears the stale `lastTest` result.
+   */
+  static async saveSmtpConfig(businessId: string, config: {
+    host: string;
+    port: number;
+    secure: boolean;
+    user: string;
+    pass?: string;
+    fromEmail?: string;
+    fromName?: string;
+    provider?: string;
+  }): Promise<{ success: boolean; error?: string; keyHint?: string }> {
+    try {
+      const existing = await prisma.integration.findUnique({
+        where: { businessId_type: { businessId, type: 'email_smtp' } },
+      });
+      const existingCfg = (existing?.config || {}) as any;
+      const newPassProvided = Boolean(config.pass && config.pass.trim());
+      const plainPass = newPassProvided
+        ? config.pass!.trim()
+        : (decryptField(existingCfg.pass) || '');
+      if (!plainPass) {
+        return { success: false, error: 'Password zaroori hai — koi saved password nahi mila' };
+      }
+      const nextConfig: any = {
+        ...existingCfg,
+        host: config.host,
+        port: Number(config.port) || 587,
+        secure: Boolean(config.secure),
+        user: config.user,
+        // Idempotent: re-encrypting an already-encrypted value is a no-op.
+        pass: encryptField(newPassProvided ? plainPass : existingCfg.pass) || plainPass,
+        fromEmail: config.fromEmail ?? existingCfg.fromEmail,
+        fromName: config.fromName ?? existingCfg.fromName,
+        provider: config.provider ?? existingCfg.provider ?? 'smtp',
+        keyHint: plainPass.length > 4 ? `****${plainPass.slice(-4)}` : '****',
+      };
+      if (newPassProvided) {
+        nextConfig.lastTest = undefined; // Old test result no longer valid
+      }
+      await prisma.integration.upsert({
+        where: { businessId_type: { businessId, type: 'email_smtp' } },
+        create: {
+          businessId,
+          type: 'email_smtp',
+          name: 'Email SMTP',
+          config: nextConfig,
+          isActive: true,
+        },
+        update: {
+          config: nextConfig,
+          isActive: true,
+        },
+      });
+      return { success: true, keyHint: nextConfig.keyHint };
+    } catch (error: any) {
+      return { success: false, error: error.message };
+    }
+  }
+
+  /**
+   * Verify SMTP connectivity for a business.
+   * Uses the stored config, optionally overridden with freshly typed form values.
+   * Persists the outcome as `lastTest` on the stored config so the UI can show a
+   * durable "connection OK / failed" confirmation (not just a transient toast).
+   */
+  static async verifySmtpConfig(businessId: string, overrides?: {
+    host?: string;
+    port?: number;
+    secure?: boolean;
+    user?: string;
+    pass?: string;
+  }): Promise<{ success: boolean; error?: string; keyHint?: string }> {
+    let stored: Awaited<ReturnType<typeof EmailService.getStoredSmtpConfig>> = null;
+    try {
+      stored = await this.getStoredSmtpConfig(businessId);
+      const host = overrides?.host || stored?.host;
+      const port = overrides?.port || stored?.port;
+      const secure = overrides?.secure ?? stored?.secure ?? false;
+      const user = overrides?.user || stored?.user;
+      const pass = (overrides?.pass && overrides.pass.trim()) ? overrides.pass.trim() : (stored?.pass || '');
+      if (!host || !user || !pass) {
+        return {
+          success: false,
+          error: 'SMTP host, username aur password zaroori hain — pehle configuration save karein ya form me values bharein',
+        };
+      }
+      const transporter = nodemailer.createTransport({
+        host,
+        port,
+        secure,
+        auth: { user, pass },
+        tls: tlsOptions(),
+      });
+      await transporter.verify();
+      await this.persistSmtpLastTest(businessId, { at: new Date().toISOString(), ok: true });
+      return { success: true, keyHint: stored?.keyHint };
+    } catch (error: any) {
+      await this.persistSmtpLastTest(businessId, {
+        at: new Date().toISOString(),
+        ok: false,
+        error: error.message,
+      });
+      return { success: false, error: error.message };
+    }
+  }
+
+  /**
+   * Persist lastTest outcome on the stored SMTP config row (raw row — keeps the
+   * encrypted password untouched). No-op when no config is saved yet.
+   */
+  private static async persistSmtpLastTest(
+    businessId: string,
+    lastTest: { at: string; ok: boolean; error?: string }
+  ): Promise<void> {
+    try {
+      const existing = await prisma.integration.findUnique({
+        where: { businessId_type: { businessId, type: 'email_smtp' } },
+      });
+      if (!existing) return;
+      await prisma.integration.update({
+        where: { id: existing.id },
+        data: { config: { ...((existing.config || {}) as any), lastTest } as any },
+      });
+    } catch (e: any) {
+      console.warn('[EmailService] Failed to persist SMTP lastTest:', e.message);
+    }
+  }
+
+  /**
+   * Transporter that honours the business's saved SMTP configuration when present,
+   * falling back to platform (env) SMTP settings.
+   */
+  static async getTransporterForBusiness(businessId?: string): Promise<Transporter> {
+    if (businessId) {
+      const stored = await this.getStoredSmtpConfig(businessId);
+      if (stored && stored.host && stored.pass) {
+        return nodemailer.createTransport({
+          host: stored.host,
+          port: stored.port,
+          secure: stored.secure,
+          auth: { user: stored.user, pass: stored.pass },
+          tls: tlsOptions(),
+        });
+      }
+    }
+    return this.getTransporter();
+  }
+
+  /**
    * Send generic email with automatic retry on failure.
    * Retries up to 3 times with exponential backoff (1s, 2s, 4s).
+   * When `businessId` is given, the business's saved SMTP config is used
+   * (falls back to env SMTP when nothing is saved).
    */
   static async sendEmail(
     to: string,
     subject: string,
     html: string,
     from?: string,
-    retries: number = 3
+    retries: number = 3,
+    businessId?: string
   ): Promise<{ success: boolean; error?: string }> {
     let lastError: string = '';
+    const stored = businessId ? await this.getStoredSmtpConfig(businessId) : null;
+    const appName = process.env.APP_NAME || 'BizzAuto';
+    const defaultFrom = stored?.fromEmail
+      ? `"${stored.fromName || appName}" <${stored.fromEmail}>`
+      : `"${appName}" <${process.env.SMTP_FROM || process.env.SMTP_USER}>`;
     for (let attempt = 1; attempt <= retries; attempt++) {
       try {
-        const transporter = this.getTransporter();
-        const appName = process.env.APP_NAME || 'BizzAuto';
+        const transporter = businessId
+          ? await this.getTransporterForBusiness(businessId)
+          : this.getTransporter();
         await transporter.sendMail({
-          from: from || `"${appName}" <${process.env.SMTP_FROM || process.env.SMTP_USER}>`,
+          from: from || defaultFrom,
           to,
           subject,
           html,
@@ -224,7 +425,7 @@ export class EmailService {
         lastError = error.message;
         console.warn(`[EmailService] Attempt ${attempt}/${retries} failed for ${to}: ${error.message}`);
         // Reset transporter on connection errors (e.g., ECONNRESET, ETIMEDOUT)
-        if (error.code === 'ECONNRESET' || error.code === 'ETIMEDOUT' || error.code === 'ECONNREFUSED') {
+        if (!businessId && (error.code === 'ECONNRESET' || error.code === 'ETIMEDOUT' || error.code === 'ECONNREFUSED')) {
           this.transporter = null;
         }
         if (attempt < retries) {

@@ -1,6 +1,6 @@
 ﻿import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  Mail, Send, Clock, BarChart3, Users, Plus, Play, Pause, Eye, Trash2, Zap,
+  Mail, Send, Clock, BarChart3, Users, Plus, Play, Pause, Eye, EyeOff, Trash2, Zap,
   MessageSquare, Settings, CheckCircle, XCircle, AlertCircle, RefreshCw,
   Loader2, Copy, Edit3, TrendingUp, Target, Filter, Download, Upload,
   Globe, Lock, Smartphone, ChevronDown, ChevronRight, FileText, PieChart,
@@ -204,6 +204,9 @@ const EmailMarketingPage: React.FC = () => {
   });
   const [smtpTesting, setSmtpTesting] = useState(false);
   const [smtpSaving, setSmtpSaving] = useState(false);
+  const [smtpShowPassword, setSmtpShowPassword] = useState(false);
+  const [smtpSaved, setSmtpSaved] = useState<{ configured: boolean; keyHint?: string; lastTest?: { at: string; ok: boolean; error?: string } | null } | null>(null);
+  const [smtpStatus, setSmtpStatus] = useState<{ ok: boolean; message: string } | null>(null);
 
   const showToast = (m: string, t: 'success' | 'error' = 'success') => {
     setToast({ m, t });
@@ -226,30 +229,83 @@ const EmailMarketingPage: React.FC = () => {
     showToast('Brevo host & port fill ho gaye — ab SMTP login aur key daalein');
   };
 
+  // Saved SMTP config load karo (masked — password kabhi return nahi hota, sirf keyHint)
+  const loadSmtpConfig = useCallback(async () => {
+    if (isDemoMode) return;
+    try {
+      const res = await emailAPI.getConfig();
+      const cfg = res.data?.config || null;
+      setSmtpSaved({
+        configured: Boolean(res.data?.configured),
+        keyHint: cfg?.keyHint,
+        lastTest: cfg?.lastTest || null,
+      });
+      if (cfg) {
+        setSmtpConfig(prev => ({
+          ...prev,
+          provider: (cfg.provider || 'smtp') as SmtpConfig['provider'],
+          host: cfg.host || '',
+          port: cfg.port || 587,
+          secure: Boolean(cfg.secure),
+          username: cfg.user || '',
+          fromName: cfg.fromName || '',
+          fromEmail: cfg.fromEmail || '',
+        }));
+        if (cfg.lastTest) {
+          setSmtpStatus(cfg.lastTest.ok
+            ? { ok: true, message: `Connection OK — last tested ${new Date(cfg.lastTest.at).toLocaleString()}` }
+            : { ok: false, message: `Connection failed: ${cfg.lastTest.error || 'unknown error'} (${new Date(cfg.lastTest.at).toLocaleString()})` });
+        } else {
+          setSmtpStatus(null);
+        }
+      } else {
+        setSmtpStatus(null);
+      }
+    } catch (err) {
+      console.error('Failed to load SMTP config:', err);
+    }
+  }, [isDemoMode]);
+
+  useEffect(() => { loadSmtpConfig(); }, [loadSmtpConfig]);
+
   const handleTestSmtp = async () => {
-    if (!smtpConfig.host.trim() || !smtpConfig.username.trim() || !smtpConfig.password) {
+    if (!smtpConfig.host.trim() || !smtpConfig.username.trim() || (!smtpConfig.password && !smtpSaved?.configured)) {
       showToast('SMTP Host, Username aur Password zaroori hain', 'error');
       return;
     }
     setSmtpTesting(true);
+    setSmtpStatus(null);
     try {
       const res = await emailAPI.testConnection({
         host: smtpConfig.host.trim(),
         port: Number(smtpConfig.port) || 587,
         secure: smtpConfig.secure,
         user: smtpConfig.username.trim(),
-        pass: smtpConfig.password,
+        pass: smtpConfig.password || undefined, // blank + saved config → server par saved password use hota hai
       });
-      showToast(res.data?.message || 'SMTP connection successful');
+      const msg = res.data?.message || 'SMTP connection successful';
+      showToast(msg);
+      setSmtpStatus({ ok: true, message: `${msg} — ${new Date().toLocaleTimeString()}` });
+      setSmtpSaved(prev => prev ? {
+        ...prev,
+        keyHint: res.data?.keyHint || prev.keyHint,
+        lastTest: { at: new Date().toISOString(), ok: true },
+      } : prev);
     } catch (err: any) {
-      showToast(err?.response?.data?.error || err?.message || 'SMTP connection failed', 'error');
+      const errMsg = err?.response?.data?.error || err?.message || 'SMTP connection failed';
+      showToast(errMsg, 'error');
+      setSmtpStatus({ ok: false, message: errMsg });
+      setSmtpSaved(prev => prev ? {
+        ...prev,
+        lastTest: { at: new Date().toISOString(), ok: false, error: errMsg },
+      } : prev);
     } finally {
       setSmtpTesting(false);
     }
   };
 
   const handleSaveSmtp = async () => {
-    if (!smtpConfig.host.trim() || !smtpConfig.username.trim() || !smtpConfig.password || !smtpConfig.fromEmail.trim()) {
+    if (!smtpConfig.host.trim() || !smtpConfig.username.trim() || (!smtpConfig.password && !smtpSaved?.configured) || !smtpConfig.fromEmail.trim()) {
       showToast('Host, Username, Password aur From Email zaroori hain', 'error');
       return;
     }
@@ -259,12 +315,15 @@ const EmailMarketingPage: React.FC = () => {
         smtpHost: smtpConfig.host.trim(),
         smtpPort: Number(smtpConfig.port) || 587,
         smtpUser: smtpConfig.username.trim(),
-        smtpPass: smtpConfig.password,
+        smtpPass: smtpConfig.password || undefined, // blank → purana saved password preserve rehta hai
         fromName: smtpConfig.fromName.trim(),
         fromEmail: smtpConfig.fromEmail.trim(),
         secure: smtpConfig.secure,
+        provider: smtpConfig.provider,
       });
       showToast(res.data?.message || 'SMTP configuration saved');
+      setSmtpStatus(null);
+      await loadSmtpConfig(); // saved state + keyHint + lastTest refresh
     } catch (err: any) {
       showToast(err?.response?.data?.error || err?.message || 'SMTP configuration save nahi hua', 'error');
     } finally {
@@ -819,7 +878,16 @@ const EmailMarketingPage: React.FC = () => {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Username</label><input type="text" value={smtpConfig.username} onChange={e => setSmtpConfig({ ...smtpConfig, username: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm" placeholder="1234567@smtp-brevo.com" /></div>
-                <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Password</label><input type="password" value={smtpConfig.password} onChange={e => setSmtpConfig({ ...smtpConfig, password: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm" placeholder="Brevo SMTP key" /></div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Password</label>
+                  <div className="relative">
+                    <input type={smtpShowPassword ? 'text' : 'password'} value={smtpConfig.password} onChange={e => setSmtpConfig({ ...smtpConfig, password: e.target.value })} className="w-full px-3 py-2 pr-10 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm" placeholder={smtpSaved?.configured && !smtpConfig.password ? `Saved password ${smtpSaved.keyHint || '****'} — blank chhodne par purana password rahega` : 'Brevo SMTP key'} />
+                    <button type="button" onClick={() => setSmtpShowPassword(v => !v)} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200" title={smtpShowPassword ? 'Password hide karein' : 'Password dikhayein'}>
+                      {smtpShowPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                  {smtpSaved?.configured && <p className="text-xs text-gray-400 mt-1">Saved password: {smtpSaved.keyHint || '****'} (dobara type karne ki zaroorat nahi)</p>}
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">From Name</label><input type="text" value={smtpConfig.fromName} onChange={e => setSmtpConfig({ ...smtpConfig, fromName: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm" placeholder="Your Business" /></div>
@@ -837,6 +905,15 @@ const EmailMarketingPage: React.FC = () => {
                   {smtpSaving ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle size={14} />} {smtpSaving ? 'Saving...' : 'Save Configuration'}
                 </button>
               </div>
+              {smtpSaved?.configured && (
+                <div className={`flex items-start gap-2 p-3 rounded-lg text-sm border ${smtpStatus ? (smtpStatus.ok ? 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-700 dark:text-green-300' : 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300') : 'bg-gray-50 dark:bg-gray-700/50 border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300'}`}>
+                  {smtpStatus ? (smtpStatus.ok ? <CheckCircle size={16} className="mt-0.5 shrink-0" /> : <XCircle size={16} className="mt-0.5 shrink-0" />) : <AlertCircle size={16} className="mt-0.5 shrink-0" />}
+                  <div>
+                    <p className="font-medium">SMTP settings saved{smtpSaved.keyHint ? ` — password ${smtpSaved.keyHint}` : ''}</p>
+                    <p className="text-xs mt-0.5">{smtpStatus?.message || 'Connection test kiya nahi gaya — confirm karne ke liye "Test Connection" dabayein.'}</p>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

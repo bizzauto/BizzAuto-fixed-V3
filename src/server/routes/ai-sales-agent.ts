@@ -293,7 +293,10 @@ router.post('/follow-ups/:id/send', authenticate, async (req: AuthRequest, res: 
         await EmailService.sendEmail(
           contact.email,
           'Follow-up from ' + (req.user as any).businessName || 'Your Business',
-          `<p>Hi ${contact.name || 'there'},</p><p>${followUp.message.replace(/\n/g, '<br/>')}</p>`
+          `<p>Hi ${contact.name || 'there'},</p><p>${followUp.message.replace(/\n/g, '<br/>')}</p>`,
+          undefined,
+          undefined,
+          businessId
         );
         sendSuccess = true;
       } else if ((followUp.channel === 'sms' || followUp.channel === 'whatsapp') && contact.phone) {

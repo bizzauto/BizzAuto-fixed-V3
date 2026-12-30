@@ -511,7 +511,10 @@ router.post('/bulk-reply', authenticate, async (req: AuthRequest, res: Response)
           await EmailService.sendEmail(
             contact.email,
             'Response to your inquiry',
-            `<p>Dear ${contact.name || 'Customer'},</p><p>${message.replace(/\n/g, '<br/>')}</p>`
+            `<p>Dear ${contact.name || 'Customer'},</p><p>${message.replace(/\n/g, '<br/>')}</p>`,
+            undefined,
+            undefined,
+            businessId
           );
           sent++;
         } else if ((channel === 'sms' || channel === 'whatsapp') && contact.phone) {
@@ -705,7 +708,10 @@ router.post('/capture/:businessId', leadCaptureLimiter, async (req: Request, res
         await EmailService.sendEmail(
           email,
           'Thank you for your inquiry',
-          `<h2>Thank you for contacting us!</h2><p>Dear ${name || 'there'},</p><p>We have received your inquiry about <strong>${product || 'our products'}</strong>.</p><p>Our team will get back to you shortly.</p><p>Best regards,<br/>Our Team</p>`
+          `<h2>Thank you for contacting us!</h2><p>Dear ${name || 'there'},</p><p>We have received your inquiry about <strong>${product || 'our products'}</strong>.</p><p>Our team will get back to you shortly.</p><p>Best regards,<br/>Our Team</p>`,
+          undefined,
+          undefined,
+          businessId
         );
       } catch (e: any) {
         console.error('Auto-reply email failed:', e.message);

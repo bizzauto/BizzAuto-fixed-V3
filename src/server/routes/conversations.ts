@@ -429,7 +429,7 @@ router.post('/:contactId/reply', authenticate, async (req: AuthRequest, res: Res
 
       try {
         const { EmailService } = await import('../services/email.service.js');
-        await EmailService.sendEmail(contact.email, `Re: Conversation`, content);
+        await EmailService.sendEmail(contact.email, `Re: Conversation`, content, undefined, undefined, businessId);
       } catch (emailErr: any) {
         console.error('Email send failed:', emailErr.message);
       }

@@ -417,6 +417,7 @@ export const emailAPI = {
   deleteList: (id: string) => apiClient.delete(`/email/lists/${id}`),
   testConnection: (config: any) => apiClient.post('/email/test-connection', config),
   saveConfig: (config: any) => apiClient.post('/email/config', config),
+  getConfig: () => apiClient.get('/email/config'),
 };
 
 // Automation API

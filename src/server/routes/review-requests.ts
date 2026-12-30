@@ -198,7 +198,7 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response) => {
         });
       } else if (channel === 'email' && contact.email) {
         const { EmailService } = await import('../services/email.service.js');
-        await EmailService.sendEmail(contact.email, 'We\'d love your feedback!', defaultMessage);
+        await EmailService.sendEmail(contact.email, 'We\'d love your feedback!', defaultMessage, undefined, undefined, req.user.businessId);
         await prisma.reviewRequest.update({
           where: { id: request.id },
           data: { status: 'sent', sentAt: new Date() },
@@ -305,7 +305,7 @@ router.post('/bulk', authenticate, async (req: AuthRequest, res: Response) => {
           sent++;
         } else if (channel === 'email' && contact.email) {
           const { EmailService } = await import('../services/email.service.js');
-          await EmailService.sendEmail(contact.email, 'We\'d love your feedback!', defaultMessage);
+          await EmailService.sendEmail(contact.email, 'We\'d love your feedback!', defaultMessage, undefined, undefined, req.user.businessId);
           await prisma.reviewRequest.update({
             where: { id: request.id },
             data: { status: 'sent', sentAt: new Date() },
@@ -648,7 +648,7 @@ router.post('/campaigns/:id/trigger', authenticate, async (req: AuthRequest, res
         });
       } else if (campaign.channel === 'email' && contact.email) {
         const { EmailService } = await import('../services/email.service.js');
-        await EmailService.sendEmail(contact.email, 'We\'d love your feedback!', message);
+        await EmailService.sendEmail(contact.email, 'We\'d love your feedback!', message, undefined, undefined, req.user.businessId);
         await prisma.reviewRequest.update({
           where: { id: request.id },
           data: { status: 'sent', sentAt: new Date() },

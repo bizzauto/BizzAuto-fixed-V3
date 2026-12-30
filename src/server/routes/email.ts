@@ -34,17 +34,27 @@ router.post('/test', authenticate, async (req: AuthRequest, res: Response) => {
 
 /**
  * POST /api/email/test-connection
- * Test SMTP connection with provided config
+ * Test SMTP connection with provided config.
+ * Password may be omitted when a config is already saved — the stored
+ * (decrypted) password is used instead. Outcome is persisted as `lastTest`
+ * so the UI can show a durable connection confirmation.
  */
 router.post('/test-connection', authenticate, async (req: AuthRequest, res: Response) => {
   try {
-    const config = req.body;
-    const result = await EmailService.testEmailConfig(config);
+    const { host, port, secure, smtpSecure, user, username, pass, smtpPass } = req.body || {};
+    const result = await EmailService.verifySmtpConfig(req.user.businessId, {
+      host: host || undefined,
+      port: port ? Number(port) : undefined,
+      secure: (secure ?? smtpSecure) !== undefined ? Boolean(secure ?? smtpSecure) : undefined,
+      user: user || username || undefined,
+      pass: pass || smtpPass || undefined,
+    });
 
     if (result.success) {
       res.json({
         success: true,
         message: 'SMTP connection successful',
+        keyHint: result.keyHint,
       });
     } else {
       res.status(500).json({
@@ -59,27 +69,57 @@ router.post('/test-connection', authenticate, async (req: AuthRequest, res: Resp
 });
 
 /**
+ * GET /api/email/config
+ * Return saved SMTP configuration — masked. The password is NEVER returned;
+ * only a `keyHint` (last 4 chars) is exposed so the UI can confirm what is saved.
+ */
+router.get('/config', authenticate, async (req: AuthRequest, res: Response) => {
+  try {
+    const stored = await EmailService.getStoredSmtpConfig(req.user.businessId);
+    res.json({
+      success: true,
+      configured: Boolean(stored),
+      config: stored ? {
+        host: stored.host,
+        port: stored.port,
+        secure: stored.secure,
+        user: stored.user,
+        fromEmail: stored.fromEmail || '',
+        fromName: stored.fromName || '',
+        provider: stored.provider || 'smtp',
+        keyHint: stored.keyHint || '',
+        lastTest: stored.lastTest || null,
+      } : null,
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+/**
  * POST /api/email/config
- * Save SMTP configuration
+ * Save SMTP configuration (password encrypted at rest).
+ * Omitting `smtpPass` keeps the previously saved password.
  */
 router.post('/config', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
   try {
-    const { smtpHost, smtpPort, smtpUser, smtpPass, fromName, fromEmail, secure, smtpSecure } = req.body;
+    const { smtpHost, smtpPort, smtpUser, smtpPass, fromName, fromEmail, secure, smtpSecure, provider } = req.body;
 
-    const result = await EmailService.configureEmail(req.user.businessId, {
+    const result = await EmailService.saveSmtpConfig(req.user.businessId, {
       host: smtpHost || 'smtp.gmail.com',
       port: smtpPort ? Number(smtpPort) : 587,
       secure: Boolean(secure ?? smtpSecure ?? false),
       user: smtpUser || '',
-      pass: smtpPass || '',
+      pass: smtpPass || undefined,
       fromName: fromName || undefined,
       fromEmail: fromEmail || undefined,
+      provider: provider || undefined,
     });
 
     if (result.success) {
-      res.json({ success: true, message: 'SMTP configuration saved' });
+      res.json({ success: true, message: 'SMTP configuration saved', keyHint: result.keyHint });
     } else {
-      res.status(500).json({ success: false, error: result.error });
+      res.status(400).json({ success: false, error: result.error });
     }
   } catch (error: any) {
     res.status(500).json({ success: false, error: error.message });
