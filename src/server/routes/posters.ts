@@ -26,8 +26,15 @@ async function freeRenderUrl(prompt: string): Promise<string> {
       const encoded = encodeURIComponent(shortPrompt);
       const candidate = `https://image.pollinations.ai/prompt/${encoded}?seed=${Date.now() + attempt}`;
       const checkRes = await fetch(candidate, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(30000) });
-      if (!checkRes.ok) throw new Error(`Pollinations returned ${checkRes.status}`);
-      return candidate;
+      if (checkRes.ok) return candidate;
+      if ([402, 403, 429].includes(checkRes.status)) {
+        // Pollinations rate-limits/blocks datacenter IPs server-side, but the URL
+        // is delivered to the end user's browser from their own (residential) IP,
+        // which usually works fine. Return it instead of a useless placeholder.
+        console.warn(`Pollinations HEAD ${checkRes.status} (server IP blocked) — returning URL for client-side delivery`);
+        return candidate;
+      }
+      throw new Error(`Pollinations returned ${checkRes.status}`);
     } catch (e: any) {
       console.warn(`Pollinations.ai attempt ${attempt + 1} failed:`, e.message);
       if (attempt < 2) await new Promise((r) => setTimeout(r, 5000 * (attempt + 1)));
