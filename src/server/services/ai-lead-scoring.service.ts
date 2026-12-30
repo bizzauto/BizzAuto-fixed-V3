@@ -1,5 +1,6 @@
 import { prisma } from '../db.js';
 import { AIService } from './ai.service.js';
+import { hasActiveProviderKey, completeWithUserKey } from './ai-provider.service.js';
 
 interface ScoringFactors {
   digitalPresenceGap: number;  // 0-30
@@ -34,16 +35,23 @@ export class AiLeadScoringService {
     let aiAnalysis: string | undefined;
     if (totalScore >= 70) {
       try {
-        aiAnalysis = await AIService.generateText(
-          `Analyze this business lead for digital marketing outreach:\n` +
+        const prompt = `Analyze this business lead for digital marketing outreach:\n` +
           `Business: ${contact.name}\n` +
           `Phone: ${contact.phone || 'N/A'}\n` +
           `City: ${contact.city || 'N/A'}\n` +
           `Current digital presence gaps: ${reasons.join(', ')}\n` +
           `Score: ${totalScore}/100 (${category})\n\n` +
-          `Provide a brief 2-3 sentence assessment of why this business needs digital marketing services and what pitch would work best.`,
-          { maxTokens: 200, temperature: 0.6 }
-        );
+          `Provide a brief 2-3 sentence assessment of why this business needs digital marketing services and what pitch would work best.`;
+        
+        const hasByok = await hasActiveProviderKey(businessId);
+        if (hasByok) {
+          aiAnalysis = await completeWithUserKey(businessId, [{ role: 'user', content: prompt }], {
+            maxTokens: 200,
+            temperature: 0.6,
+          });
+        } else {
+          aiAnalysis = await AIService.generateText(prompt, { maxTokens: 200, temperature: 0.6 });
+        }
       } catch {
         // AI analysis is optional
       }

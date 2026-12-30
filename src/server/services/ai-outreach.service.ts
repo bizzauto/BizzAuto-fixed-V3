@@ -1,6 +1,7 @@
 import { prisma } from '../db.js';
 import { AIService } from './ai.service.js';
 import { WhatsAppSendRouter } from './whatsapp-send-router.service.js';
+import { hasActiveProviderKey, completeWithUserKey } from './ai-provider.service.js';
 
 interface OutreachParams {
   businessId: string;
@@ -113,10 +114,19 @@ Our company: ${business?.name || 'We'}
 Write the message ONLY. No labels, no quotes, no explanation. Under 120 words. Max 2 emojis.`;
 
     try {
-      const message = await AIService.generateText(prompt, {
-        maxTokens: 300,
-        temperature: 0.9, // Higher temperature = more variation between messages
-      });
+      let message: string;
+      const hasByok = await hasActiveProviderKey(businessId);
+      if (hasByok) {
+        message = await completeWithUserKey(businessId, [{ role: 'user', content: prompt }], {
+          maxTokens: 300,
+          temperature: 0.9,
+        });
+      } else {
+        message = await AIService.generateText(prompt, {
+          maxTokens: 300,
+          temperature: 0.9, // Higher temperature = more variation between messages
+        });
+      }
       return message.trim();
     } catch {
       // Fallback template with random variations

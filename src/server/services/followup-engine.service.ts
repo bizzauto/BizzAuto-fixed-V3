@@ -1,6 +1,7 @@
 import { prisma } from '../db.js';
 import { AIService } from './ai.service.js';
 import { WhatsAppSendRouter } from './whatsapp-send-router.service.js';
+import { hasActiveProviderKey, completeWithUserKey } from './ai-provider.service.js';
 
 /**
  * Smart send: detects which WhatsApp channel is configured and routes accordingly.
@@ -82,7 +83,7 @@ export class FollowUpEngineService {
 
       // Generate AI follow-up message
       const template = rules.templates[followUpCount] || rules.templates[rules.templates.length - 1];
-      const message = await this.generateFollowUpMessage(contact, template, followUpCount + 1);
+      const message = await this.generateFollowUpMessage(contact, template, followUpCount + 1, businessId);
 
       // Create follow-up log (will be sent by worker after delay)
       const maxDelay = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -199,22 +200,30 @@ export class FollowUpEngineService {
     });
   }
 
-  private static async generateFollowUpMessage(contact: any, template: string, followUpNumber: number): Promise<string> {
+  private static async generateFollowUpMessage(contact: any, template: string, followUpNumber: number, businessId: string): Promise<string> {
     const business = contact.company || contact.name;
     const city = contact.city || 'your area';
 
     // Use AI to personalize the template
     try {
-      const message = await AIService.generateText(
-        `Personalize this follow-up message for a WhatsApp outreach campaign:\n` +
+      const prompt = `Personalize this follow-up message for a WhatsApp outreach campaign:\n` +
         `Contact: ${contact.name}\n` +
         `Business: ${business}\n` +
         `City: ${city}\n` +
         `Follow-up number: ${followUpNumber}\n` +
         `Template: ${template}\n\n` +
-        `Replace {name}, {business}, {city} placeholders. Keep it natural and under 100 words. Return ONLY the message text.`,
-        { maxTokens: 200, temperature: 0.7 }
-      );
+        `Replace {name}, {business}, {city} placeholders. Keep it natural and under 100 words. Return ONLY the message text.`;
+      
+      let message: string;
+      const hasByok = await hasActiveProviderKey(businessId);
+      if (hasByok) {
+        message = await completeWithUserKey(businessId, [{ role: 'user', content: prompt }], {
+          maxTokens: 200,
+          temperature: 0.7,
+        });
+      } else {
+        message = await AIService.generateText(prompt, { maxTokens: 200, temperature: 0.7 });
+      }
       return message.trim();
     } catch {
       // Fallback: just replace placeholders
