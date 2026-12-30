@@ -4,7 +4,7 @@ import {
   MessageSquare, Settings, CheckCircle, XCircle, AlertCircle, RefreshCw,
   Loader2, Copy, Edit3, TrendingUp, Target, Filter, Download, Upload,
   Globe, Lock, Smartphone, ChevronDown, ChevronRight, FileText, PieChart,
-  Search
+  Search, ExternalLink
 } from 'lucide-react';
 import {
   BarChart, Bar, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -202,10 +202,74 @@ const EmailMarketingPage: React.FC = () => {
     host: '', port: 587, secure: false, username: '', password: '',
     fromName: '', fromEmail: '', provider: 'smtp',
   });
+  const [smtpTesting, setSmtpTesting] = useState(false);
+  const [smtpSaving, setSmtpSaving] = useState(false);
 
   const showToast = (m: string, t: 'success' | 'error' = 'success') => {
     setToast({ m, t });
     setTimeout(() => setToast(null), 3000);
+  };
+
+  const openSmtpSettings = () => {
+    setActiveTab('settings');
+    setTimeout(() => document.getElementById('smtp-config')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  };
+
+  const fillBrevoDefaults = () => {
+    setSmtpConfig(prev => ({
+      ...prev,
+      provider: 'smtp',
+      host: 'smtp-relay.brevo.com',
+      port: 587,
+      secure: false,
+    }));
+    showToast('Brevo host & port fill ho gaye — ab SMTP login aur key daalein');
+  };
+
+  const handleTestSmtp = async () => {
+    if (!smtpConfig.host.trim() || !smtpConfig.username.trim() || !smtpConfig.password) {
+      showToast('SMTP Host, Username aur Password zaroori hain', 'error');
+      return;
+    }
+    setSmtpTesting(true);
+    try {
+      const res = await emailAPI.testConnection({
+        host: smtpConfig.host.trim(),
+        port: Number(smtpConfig.port) || 587,
+        secure: smtpConfig.secure,
+        user: smtpConfig.username.trim(),
+        pass: smtpConfig.password,
+      });
+      showToast(res.data?.message || 'SMTP connection successful');
+    } catch (err: any) {
+      showToast(err?.response?.data?.error || err?.message || 'SMTP connection failed', 'error');
+    } finally {
+      setSmtpTesting(false);
+    }
+  };
+
+  const handleSaveSmtp = async () => {
+    if (!smtpConfig.host.trim() || !smtpConfig.username.trim() || !smtpConfig.password || !smtpConfig.fromEmail.trim()) {
+      showToast('Host, Username, Password aur From Email zaroori hain', 'error');
+      return;
+    }
+    setSmtpSaving(true);
+    try {
+      const res = await emailAPI.saveConfig({
+        smtpHost: smtpConfig.host.trim(),
+        smtpPort: Number(smtpConfig.port) || 587,
+        smtpUser: smtpConfig.username.trim(),
+        smtpPass: smtpConfig.password,
+        fromName: smtpConfig.fromName.trim(),
+        fromEmail: smtpConfig.fromEmail.trim(),
+        secure: smtpConfig.secure,
+      });
+      showToast(res.data?.message || 'SMTP configuration saved');
+    } catch (err: any) {
+      showToast(err?.response?.data?.error || err?.message || 'SMTP configuration save nahi hua', 'error');
+    } finally {
+      setSmtpSaving(false);
+    }
   };
 
   // ── Load data ─────────────────────────────────────────────────────
@@ -352,7 +416,10 @@ const EmailMarketingPage: React.FC = () => {
         </div>
         <div className="flex items-center gap-2">
           <button onClick={loadData} className="p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg" title="Refresh"><RefreshCw size={18} /></button>
-          <button onClick={() => setShowSmtpConfig(true)} className="flex items-center gap-2 px-3 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 text-sm">
+          <a href="https://www.brevo.com/" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-3 py-2 border border-sky-300 dark:border-sky-700 text-sky-700 dark:text-sky-300 rounded-lg hover:bg-sky-50 dark:hover:bg-sky-900/20 text-sm" title="Brevo par free account banayein">
+            <ExternalLink size={16} /> Brevo Account
+          </a>
+          <button onClick={openSmtpSettings} className="flex items-center gap-2 px-3 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 text-sm">
             <Settings size={16} /> SMTP
           </button>
           <button onClick={() => setShowComposeModal(true)} className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-lg hover:shadow-lg hover:shadow-blue-500/25 transition-all text-sm">
@@ -701,39 +768,74 @@ const EmailMarketingPage: React.FC = () => {
       {/* ══════════════════ SETTINGS ══════════════════ */}
       {activeTab === 'settings' && (
         <div className="max-w-2xl space-y-6">
+          {/* Brevo SMTP Setup Guide */}
+          <div className="bg-gradient-to-br from-sky-50 to-blue-50 dark:from-sky-900/20 dark:to-blue-900/20 border border-sky-200 dark:border-sky-800 rounded-xl p-4 sm:p-5 md:p-6">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-lg bg-sky-100 dark:bg-sky-900/40 text-sky-600 dark:text-sky-300 shrink-0">
+                <Mail size={20} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Brevo SMTP Setup <span className="text-xs font-medium text-sky-600 dark:text-sky-400">(Free plan available)</span></h3>
+                <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">Emails bhejne ke liye Brevo par apna free account banayein aur uski SMTP details neeche add karein.</p>
+                <div className="flex flex-wrap gap-2 mt-3">
+                  <a href="https://www.brevo.com/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white text-sm font-medium rounded-lg transition-colors">
+                    Create Free Brevo Account <ExternalLink size={14} />
+                  </a>
+                  <a href="https://app.brevo.com/settings/keys/smtp" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 px-3 py-2 border border-sky-300 dark:border-sky-700 bg-white dark:bg-gray-800 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-900/30 text-sm font-medium rounded-lg transition-colors">
+                    Open Brevo SMTP Settings <ExternalLink size={14} />
+                  </a>
+                  <button onClick={fillBrevoDefaults} className="inline-flex items-center gap-1.5 px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 text-sm font-medium rounded-lg">
+                    Auto-fill Brevo Host &amp; Port
+                  </button>
+                </div>
+                <ol className="list-decimal list-inside text-sm text-gray-700 dark:text-gray-300 mt-4 space-y-1.5">
+                  <li><strong>Brevo account banayein:</strong> upar diye <em>Create Free Brevo Account</em> link par click karke free account banayein.</li>
+                  <li><strong>Sender verify karein:</strong> Brevo dashboard me <em>Senders &amp; IP &rarr; Senders</em> me apna From Email add karke verify karein.</li>
+                  <li><strong>SMTP key generate karein:</strong> Brevo me <em>Settings &rarr; SMTP &amp; API &rarr; SMTP</em> kholkar <em>Generate a new SMTP key</em> par click karein.</li>
+                  <li><strong>Yahan values bharein:</strong> Host <code className="px-1 py-0.5 rounded bg-white/70 dark:bg-gray-800 font-mono text-xs">smtp-relay.brevo.com</code>, Port <code className="px-1 py-0.5 rounded bg-white/70 dark:bg-gray-800 font-mono text-xs">587</code>, Username = Brevo SMTP login (e.g. <code className="px-1 py-0.5 rounded bg-white/70 dark:bg-gray-800 font-mono text-xs">1234567@smtp-brevo.com</code>), Password = generated SMTP key.</li>
+                  <li><strong>Test &amp; Save:</strong> pehle <em>Test Connection</em> dabayein, connection sahi aane par <em>Save Configuration</em> karein.</li>
+                </ol>
+              </div>
+            </div>
+          </div>
+
           {/* SMTP Configuration */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 sm:p-5 md:p-6">
+          <div id="smtp-config" className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 sm:p-5 md:p-6 scroll-mt-24">
             <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2"><Settings size={20} className="text-blue-600" /> SMTP Configuration</h3>
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Email Provider</label>
                 <select value={smtpConfig.provider} onChange={e => setSmtpConfig({ ...smtpConfig, provider: e.target.value as any })}
                   className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm">
-                  <option value="smtp">Custom SMTP</option>
+                  <option value="smtp">Custom SMTP (Brevo / Other)</option>
                   <option value="sendgrid">SendGrid</option>
                   <option value="mailgun">Mailgun</option>
                   <option value="ses">Amazon SES</option>
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-4">
-                <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">SMTP Host</label><input type="text" value={smtpConfig.host} onChange={e => setSmtpConfig({ ...smtpConfig, host: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm" placeholder="smtp.example.com" /></div>
+                <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">SMTP Host</label><input type="text" value={smtpConfig.host} onChange={e => setSmtpConfig({ ...smtpConfig, host: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm" placeholder="smtp-relay.brevo.com" /></div>
                 <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Port</label><input type="number" value={smtpConfig.port} onChange={e => setSmtpConfig({ ...smtpConfig, port: parseInt(e.target.value) })} className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm" /></div>
               </div>
               <div className="grid grid-cols-2 gap-4">
-                <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Username</label><input type="text" value={smtpConfig.username} onChange={e => setSmtpConfig({ ...smtpConfig, username: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm" /></div>
-                <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Password</label><input type="password" value={smtpConfig.password} onChange={e => setSmtpConfig({ ...smtpConfig, password: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm" /></div>
+                <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Username</label><input type="text" value={smtpConfig.username} onChange={e => setSmtpConfig({ ...smtpConfig, username: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm" placeholder="1234567@smtp-brevo.com" /></div>
+                <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Password</label><input type="password" value={smtpConfig.password} onChange={e => setSmtpConfig({ ...smtpConfig, password: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm" placeholder="Brevo SMTP key" /></div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">From Name</label><input type="text" value={smtpConfig.fromName} onChange={e => setSmtpConfig({ ...smtpConfig, fromName: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm" placeholder="Your Business" /></div>
-                <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">From Email</label><input type="email" value={smtpConfig.fromEmail} onChange={e => setSmtpConfig({ ...smtpConfig, fromEmail: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm" placeholder="noreply@example.com" /></div>
+                <div><label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">From Email</label><input type="email" value={smtpConfig.fromEmail} onChange={e => setSmtpConfig({ ...smtpConfig, fromEmail: e.target.value })} className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm" placeholder="verified sender email" /></div>
               </div>
               <div className="flex items-center gap-2">
                 <input type="checkbox" checked={smtpConfig.secure} onChange={e => setSmtpConfig({ ...smtpConfig, secure: e.target.checked })} className="rounded border-gray-300" id="smtp-secure" />
-                <label htmlFor="smtp-secure" className="text-sm text-gray-700 dark:text-gray-300">Use SSL/TLS</label>
+                <label htmlFor="smtp-secure" className="text-sm text-gray-700 dark:text-gray-300">Use SSL/TLS <span className="text-xs text-gray-400">(Port 465 ke liye ON, Brevo Port 587 ke liye OFF)</span></label>
               </div>
               <div className="flex gap-3">
-                <button className="px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 flex items-center gap-2"><Globe size={14} /> Test Connection</button>
-                <button className="px-4 py-2 bg-green-600 text-white text-sm rounded-lg hover:bg-green-700 flex items-center gap-2"><CheckCircle size={14} /> Save Configuration</button>
+                <button onClick={handleTestSmtp} disabled={smtpTesting} className="px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 disabled:opacity-60 flex items-center gap-2">
+                  {smtpTesting ? <Loader2 size={14} className="animate-spin" /> : <Globe size={14} />} {smtpTesting ? 'Testing...' : 'Test Connection'}
+                </button>
+                <button onClick={handleSaveSmtp} disabled={smtpSaving} className="px-4 py-2 bg-green-600 text-white text-sm rounded-lg hover:bg-green-700 disabled:opacity-60 flex items-center gap-2">
+                  {smtpSaving ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle size={14} />} {smtpSaving ? 'Saving...' : 'Save Configuration'}
+                </button>
               </div>
             </div>
           </div>

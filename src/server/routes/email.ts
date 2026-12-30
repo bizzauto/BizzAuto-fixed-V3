@@ -64,12 +64,12 @@ router.post('/test-connection', authenticate, async (req: AuthRequest, res: Resp
  */
 router.post('/config', authenticate, requireRole('OWNER', 'ADMIN'), async (req: AuthRequest, res: Response) => {
   try {
-    const { smtpHost, smtpPort, smtpUser, smtpPass, fromName, fromEmail } = req.body;
+    const { smtpHost, smtpPort, smtpUser, smtpPass, fromName, fromEmail, secure, smtpSecure } = req.body;
 
     const result = await EmailService.configureEmail(req.user.businessId, {
       host: smtpHost || 'smtp.gmail.com',
       port: smtpPort ? Number(smtpPort) : 587,
-      secure: false,
+      secure: Boolean(secure ?? smtpSecure ?? false),
       user: smtpUser || '',
       pass: smtpPass || '',
       fromName: fromName || undefined,
