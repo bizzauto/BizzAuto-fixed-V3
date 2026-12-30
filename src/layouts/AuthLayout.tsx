@@ -16,6 +16,7 @@ import { MobileApp } from '../lib/capacitor-app';
 import { useViewport } from '../hooks/useViewport';
 import NotificationCenter from '../components/NotificationCenter';
 import AvaExecutiveAssistant from '../components/AvaExecutiveAssistant';
+import AiKeyWelcomeModal from '../components/AiKeyWelcomeModal';
 
 interface MenuItem {
   id: string;
@@ -133,6 +134,7 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
   const userEmail = user?.email || 'admin@bizzauto.com';
   const userRole = user?.role || 'USER';
   const businessPlan = business?.plan || 'FREE';
+  const isPaidPlan = businessPlan !== 'FREE' && businessPlan !== 'TRIAL';
 
   // Close notification dropdown on outside click
   useEffect(() => {
@@ -409,8 +411,21 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
                 </div>
               )}
             </div>
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-blue-50 dark:bg-blue-900/30 rounded-lg">
-              <span className="text-sm font-medium text-blue-700 dark:text-blue-300 whitespace-nowrap">{businessPlan} Plan</span>
+            <div className="hidden sm:flex items-center gap-2">
+              <div className="flex items-center gap-2 px-3 py-1.5 bg-blue-50 dark:bg-blue-900/30 rounded-lg">
+                <span className="text-sm font-medium text-blue-700 dark:text-blue-300 whitespace-nowrap">{businessPlan} Plan</span>
+              </div>
+              <button
+                onClick={() => navigate('/pricing')}
+                className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-all ${
+                  isPaidPlan
+                    ? 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
+                    : 'bg-gradient-to-r from-blue-600 to-purple-600 text-white hover:from-blue-700 hover:to-purple-700 shadow-md shadow-blue-500/20'
+                }`}
+              >
+                {!isPaidPlan && <Zap size={14} />}
+                {isPaidPlan ? 'Manage Plan' : 'Upgrade'}
+              </button>
             </div>
           </div>
         </div>
@@ -467,8 +482,21 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
                 </div>
               )}
             </div>
-            <div className="flex items-center gap-2 px-4 py-2 bg-blue-50 dark:bg-blue-900/30 rounded-lg">
-              <span className="text-sm font-medium text-blue-700 dark:text-blue-300">{businessPlan} Plan</span>
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 px-4 py-2 bg-blue-50 dark:bg-blue-900/30 rounded-lg">
+                <span className="text-sm font-medium text-blue-700 dark:text-blue-300">{businessPlan} Plan</span>
+              </div>
+              <button
+                onClick={() => navigate('/pricing')}
+                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-all ${
+                  isPaidPlan
+                    ? 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
+                    : 'bg-gradient-to-r from-blue-600 to-purple-600 text-white hover:from-blue-700 hover:to-purple-700 shadow-md shadow-blue-500/20'
+                }`}
+              >
+                {!isPaidPlan && <Zap size={14} />}
+                {isPaidPlan ? 'Manage Plan' : 'Upgrade'}
+              </button>
             </div>
           </div>
         </div>
@@ -490,6 +518,9 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
 
       {/* ===== AVA EXECUTIVE ASSISTANT ===== */}
       <AvaExecutiveAssistant />
+
+      {/* ===== FIRST-OPEN AI KEY PROMPT (hides once a key is added) ===== */}
+      <AiKeyWelcomeModal scope={business?.id || user?.id} />
 
       {/* ===== MOBILE BOTTOM NAVIGATION (visible only on mobile) ===== */}
       <div className="md:hidden mobile-bottom-nav">
@@ -546,9 +577,25 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
                 <div>
                   <p className="font-semibold text-gray-900 dark:text-white">{userName}</p>
                   <p className="text-xs text-gray-500 dark:text-gray-400">{userEmail}</p>
-                  <span className="inline-block mt-1 px-2 py-0.5 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[10px] font-medium rounded-full">
-                    {businessPlan} Plan • {userRole}
-                  </span>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="inline-block px-2 py-0.5 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 text-[10px] font-medium rounded-full">
+                      {businessPlan} Plan • {userRole}
+                    </span>
+                    <button
+                      onClick={() => {
+                        setShowMobileMenu(false);
+                        navigate('/pricing');
+                      }}
+                      className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold transition-colors ${
+                        isPaidPlan
+                          ? 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'
+                          : 'bg-gradient-to-r from-blue-600 to-purple-600 text-white'
+                      }`}
+                    >
+                      {!isPaidPlan && <Zap size={9} />}
+                      {isPaidPlan ? 'Manage' : 'Upgrade'}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
