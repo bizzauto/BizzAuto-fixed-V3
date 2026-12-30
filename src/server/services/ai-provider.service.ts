@@ -530,8 +530,18 @@ export async function posterImageWithUserKey(
     ], { maxTokens: 300, temperature: 0.7 });
     const trimmed = (enhanced || '').trim();
     if (trimmed) {
+      // ASCII-safe: strip accents and replace non-ASCII chars (e.g. U+2011 non-breaking
+      // hyphen from LLM output) — Pollinations 400s on some unicode in prompts.
+      const ascii = trimmed
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^\x20-\x7E]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
       // Keep it short — the free image renderer (Pollinations) 429s on long prompts
-      return { enhancedPrompt: trimmed.slice(0, 220).replace(/[,\s]+$/, ''), source: `byok-${cfg.provider}-prompt` };
+      if (ascii) {
+        return { enhancedPrompt: ascii.slice(0, 220).replace(/[,;\s]+$/, ''), source: `byok-${cfg.provider}-prompt` };
+      }
     }
   } catch (e: any) {
     console.warn('[BYOK] poster prompt enhancement failed:', e.message);
