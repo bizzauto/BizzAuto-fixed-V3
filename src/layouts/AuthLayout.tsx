@@ -116,6 +116,7 @@ export const DEFAULT_USER_MENU = [
   '/crm',
   '/leads',
   '/appointments',
+  '/store',
   '/social',
   '/reviews',
   '/analytics',
@@ -207,12 +208,13 @@ export default function AuthLayout({ children }: AuthLayoutProps) {
         const res = await settingsAPI.getMenuAccess();
         if (cancelled || !res.data?.success) return;
         const paths = res.data.data?.userMenu;
-        if (Array.isArray(paths)) {
-          setUserMenu(paths);
-          try {
-            localStorage.setItem(MENU_CACHE_KEY, JSON.stringify(paths));
-          } catch { /* ignore */ }
-        }
+        // No admin-customized config yet → use the current default menu so
+        // stale localStorage caches pick up newly added default tabs.
+        const nextMenu = Array.isArray(paths) ? paths : DEFAULT_USER_MENU;
+        setUserMenu(nextMenu);
+        try {
+          localStorage.setItem(MENU_CACHE_KEY, JSON.stringify(nextMenu));
+        } catch { /* ignore */ }
       } catch {
         // Keep cached/default selection if the request fails.
       }
