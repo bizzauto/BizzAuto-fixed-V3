@@ -563,13 +563,17 @@ export class LeadCaptureService {
       });
     }
 
-    // Create new contact
+    // Create new contact.
+    // phone/email must be null (not '') when absent — the schema has
+    // @@unique([businessId, phone]) and @@unique([businessId, email]), and
+    // Postgres treats '' as a real value, so a second phone-only lead would
+    // collide on the empty string. NULL is exempt from unique constraints.
     return prisma.contact.create({
       data: {
         businessId,
         name: data.name || '',
-        phone: data.phone || '',
-        email: data.email || '',
+        phone: data.phone || null,
+        email: data.email || null,
         company: data.company,
         city: data.city,
         state: data.state,

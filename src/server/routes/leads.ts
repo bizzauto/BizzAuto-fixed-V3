@@ -211,8 +211,9 @@ router.post('/manual', authenticate, leadCaptureLimiter, async (req: AuthRequest
           data: {
             businessId,
             name: leadData.name || '',
-            phone: leadData.phone || '',
-            email: leadData.email,
+            // null (not '') when absent — avoids unique (businessId, phone) clash
+            phone: leadData.phone || null,
+            email: leadData.email || null,
             company: leadData.company,
             city: leadData.city,
             source: 'manual',
