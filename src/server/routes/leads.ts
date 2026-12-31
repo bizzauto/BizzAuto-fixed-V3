@@ -426,11 +426,14 @@ router.post('/export/excel', authenticate, async (req: AuthRequest, res: Respons
     const { leadIds } = req.body;
 
     const where: any = { businessId };
-    if (leadIds?.length) where.id = { in: leadIds };      const contacts = await prisma.contact.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        take: 10000, // Max 10,000 rows per export
-      });
+    if (leadIds?.length) {
+      where.id = { in: leadIds };
+    }
+    const contacts = await prisma.contact.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 10000, // Max 10,000 rows per export
+    });
 
     res.setHeader('X-Total-Count', String(contacts.length));
     if (contacts.length >= 10000) {
@@ -470,7 +473,9 @@ router.post('/export/sheets', authenticate, async (req: AuthRequest, res: Respon
     const { leadIds } = req.body;
 
     const { GoogleSheetsService } = await import('../services/google-sheets.service.js');
-    const result = await GoogleSheetsService.syncContacts(businessId, {});
+    const result = await GoogleSheetsService.syncContacts(businessId, {
+      filter: leadIds?.length ? { leadIds } : undefined,
+    });
     res.json({ success: true, url: result.spreadsheetUrl, synced: result.synced });
   } catch (error: any) {
     console.error('Sheets export error:', error);

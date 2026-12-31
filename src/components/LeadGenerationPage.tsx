@@ -1,5 +1,5 @@
 ﻿import React, { useState, useEffect, useCallback } from 'react';
-import { Users, Search, Download, MessageSquare, Mail, Phone, Plus, X, Eye, Send, Trash2, MapPin, Package, Truck, CheckCircle, AlertCircle, RefreshCw, ArrowUpRight, TrendingUp, UserPlus, Settings, Upload, Zap, MailOpen, Shield, ChevronDown, Loader2, Info } from 'lucide-react';
+import { Users, Search, Download, MessageSquare, Mail, Phone, Plus, X, Eye, Send, Trash2, MapPin, Package, Truck, CheckCircle, AlertCircle, RefreshCw, ArrowUpRight, TrendingUp, UserPlus, Settings, Upload, Zap, MailOpen, Shield, ChevronDown, Loader2, Info, FileText, Sheet } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RT, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import LeadFinderPage from './LeadFinderPage';
 import OutreachCampaignPage from './OutreachCampaignPage';
@@ -316,7 +316,7 @@ export default function LeadGenerationPage(){
   const csvExport=()=>{const x=sel.size>0?leads.filter(l=>sel.has(l.id)):leads;const h=['Name','Phone','Email','Company','Location','Product','Supplier','Requirement','Source','Status','Deal Value','Created At'];const rows=x.map(l=>[l.name,l.phone,l.email||'',l.company||'',l.location||'',l.product||'',l.supplier||'',l.requirement||'',l.source,l.status,l.dealValue?.toString()||'',new Date(l.createdAt).toLocaleString()]);const csv=[h,...rows].map(r=>r.map(c=>`"${c}"`).join(',')).join('\n');const b=new Blob([csv],{type:'text/csv'}),u=window.URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=`leads_${new Date().toISOString().slice(0,10)}.csv`;a.click();window.URL.revokeObjectURL(u);toast_('Exported CSV!','success');};
 
   const handleExport=async(fmt:'csv'|'excel'|'sheets')=>{
-    try{const token=localStorage.getItem('token'),bid=localStorage.getItem('businessId'),ids=sel.size>0?Array.from(sel):undefined;if(fmt==='sheets'){const r=await fetch(`${API}/leads/export/sheets`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({businessId:bid,leadIds:ids})});const d=await r.json();if(d.success&&d.url){window.open(d.url,'_blank');toast_('Synced to Sheets!','success');}else toast_('Sheets not configured','error');}else{const r=await fetch(`${API}/leads/export/${fmt}`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({leadIds:ids})});if(r.ok){const b=await r.blob(),u=window.URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=`leads_${new Date().toISOString().slice(0,10)}.${fmt==='excel'?'xlsx':'csv'}`;a.click();window.URL.revokeObjectURL(u);toast_(`Exported ${fmt.toUpperCase()}!`,'success');}else csvExport();}}
+    try{const token=localStorage.getItem('token'),bid=localStorage.getItem('businessId'),ids=sel.size>0?Array.from(sel):undefined;if(fmt==='sheets'){const r=await fetch(`${API}/leads/export/sheets`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({businessId:bid,leadIds:ids})});const d=await r.json();const sheetUrl=d.spreadsheetUrl||d.url;if(d.success&&sheetUrl){window.open(sheetUrl,'_blank');toast_('Synced to Sheets!','success');}else toast_(d.error||'Sheets not configured','error');}else{const r=await fetch(`${API}/leads/export/${fmt}`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({leadIds:ids})});if(r.ok){const b=await r.blob(),u=window.URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=`leads_${new Date().toISOString().slice(0,10)}.${fmt==='excel'?'xlsx':'csv'}`;a.click();window.URL.revokeObjectURL(u);toast_(`Exported ${fmt.toUpperCase()}!`,'success');}else csvExport();}}
     catch{csvExport();}
     setShowExport(false);
   };
@@ -633,6 +633,42 @@ export default function LeadGenerationPage(){
           </div>
         </>)}
       </div>
+
+      {/* Export Modal */}
+      <Modal open={showExport} onClose={()=>setShowExport(false)} title="Export Leads" size="md">
+        <div className="space-y-4">
+          <div className="bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
+            <p className="text-sm text-blue-700 dark:text-blue-300">
+              Exporting <strong>{sel.size>0?sel.size:leads.length}</strong> leads
+              {sel.size>0&&<span className="text-blue-500"> (selected)</span>}
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <button onClick={()=>handleExport('csv')} className="flex flex-col items-center gap-2 p-4 rounded-lg border-2 border-gray-200 dark:border-gray-600 hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors">
+              <FileText size={24} className="text-blue-600"/>
+              <span className="font-medium text-sm text-gray-900 dark:text-white">CSV</span>
+              <span className="text-xs text-gray-500">Spreadsheet-compatible</span>
+            </button>
+            <button onClick={()=>handleExport('excel')} className="flex flex-col items-center gap-2 p-4 rounded-lg border-2 border-gray-200 dark:border-gray-600 hover:border-green-500 hover:bg-green-50 dark:hover:bg-green-900/20 transition-colors">
+              <FileText size={24} className="text-green-600"/>
+              <span className="font-medium text-sm text-gray-900 dark:text-white">Excel</span>
+              <span className="text-xs text-gray-500">.xlsx format</span>
+            </button>
+            <button onClick={()=>handleExport('sheets')} className="flex flex-col items-center gap-2 p-4 rounded-lg border-2 border-gray-200 dark:border-gray-600 hover:border-orange-500 hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-colors">
+              <Sheet size={24} className="text-orange-600"/>
+              <span className="font-medium text-sm text-gray-900 dark:text-white">Google Sheets</span>
+              <span className="text-xs text-gray-500">Sync to sheet</span>
+            </button>
+          </div>
+          {!imConfig?.configured&&(
+            <p className="text-xs text-amber-600 dark:text-amber-400">Google Sheets export needs a connected sheet. Use CSV/Excel as fallback, or configure Google Sheets first.</p>
+          )}
+          <div className="flex justify-end gap-3 pt-2">
+            <button onClick={()=>setShowExport(false)} className="px-4 py-2 border border-gray-200 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 text-sm">Cancel</button>
+            <button onClick={csvExport} className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-medium">Download CSV (Quick)</button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Add/Edit Lead Form Modal */}
       <Modal open={showForm} onClose={()=>{setShowForm(false);setForm(EF);}} title="Add New Lead" size="lg">

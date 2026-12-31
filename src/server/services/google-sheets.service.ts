@@ -198,6 +198,7 @@ export class GoogleSheetsService {
         tags?: string[];
         pipelineId?: string;
         stageId?: string;
+        leadIds?: string[];
       };
     } = {}
   ): Promise<{ synced: number; spreadsheetUrl: string }> {
@@ -231,6 +232,9 @@ export class GoogleSheetsService {
           }),
           ...(options.filter?.stageId && {
             stageId: options.filter.stageId,
+          }),
+          ...(options.filter?.leadIds && {
+            id: { in: options.filter.leadIds },
           }),
         },
         select: {
