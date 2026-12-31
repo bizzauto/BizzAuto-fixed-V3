@@ -196,9 +196,12 @@ export default function GoogleReviewsQRPage() {
 
   const [showHelp, setShowHelp] = useState(true);
 
+  // Combined display state
+  const [showCombined, setShowCombined] = useState(true);
+
   return (
     <div className="p-4 sm:p-6 md:p-8 max-w-[1600px] mx-auto">
-      {/* Header */}
+      {/* Header & Combined Display */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold flex items-center gap-2">
@@ -222,33 +225,67 @@ export default function GoogleReviewsQRPage() {
       <div className="flex gap-6 items-start">
         {/* Main Content */}
         <div className="flex-1 min-w-0">
+      {/* Combined Review & QR Code Display */}
+      {showCombined && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+          {/* Left: Recent Reviews */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl p-6 border border-gray-200 dark:border-gray-700">
+            <h3 className="font-semibold mb-4 flex items-center gap-2"><Star size={16} className="text-amber-500" /> Recent Reviews</h3>
+            {loadingReviews ? (
+              <div className="flex items-center justify-center py-8"><Loader2 size={24} className="animate-spin text-gray-400" /></div>
+            ) : reviews.length === 0 ? (
+              <p className="text-center text-gray-500 py-8 text-sm">No reviews found. Connect Google Business in <a href="/google-business" className="underline text-amber-600">Google Profile</a>.</p>
+            ) : (
+              <div className="space-y-3 max-h-80 overflow-y-auto">
+                {reviews.slice(0, 3).map((review) => (
+                  <div key={review.id} className="p-3 rounded-lg bg-gray-50 dark:bg-gray-700/50 border border-gray-100 dark:border-gray-600">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="font-medium text-sm">{review.author}</span>
+                      <div className="flex gap-0.5">
+                        {[1,2,3,4,5].map(s => <Star key={s} size={12} className={s <= review.rating ? 'text-amber-400 fill-amber-400' : 'text-gray-300'} />)}
+                      </div>
+                    </div>
+                    <p className="text-sm text-gray-600 dark:text-gray-300 line-clamp-2">{review.text}</p>
+                    {review.rated && (
+                      <div className="mt-2 text-xs text-gray-500">
+                        Rated {review.rating}/5 stars{" "}
+                        <span className={review.rating >= 4 ? 'text-green-500' : review.rating <= 2 ? 'text-red-500' : 'text-yellow-500'}>
+                          {new Array(review.rating).fill('★').join('')}
+                        </span>
+                        / {new Array(5 - review.rating).fill('☆').join('')}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
-      {/* Connection Status */}
-      {!googleConnected && (
-        <div className="mb-6 p-4 bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800 rounded-xl flex items-start gap-3">
-          <AlertCircle size={20} className="text-amber-500 mt-0.5 shrink-0" />
-          <div>
-            <p className="text-sm font-medium text-amber-800 dark:text-amber-200">Google Business not connected</p>
-            <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">Connect your Google Business Profile in <a href="/google-business" className="underline font-medium">Google Profile</a> to see real reviews and analytics.</p>
+          {/* Right: QR Code Generator */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl p-6 border border-gray-200 dark:border-gray-700">
+            <h3 className="font-semibold mb-4 flex items-center gap-2"><QrCode size={16} className="text-amber-500" /> QR Code for Reviews</h3>
+            <div className="flex flex-col items-center gap-4">
+              <div>
+                <QRCodeSVG value={reviewUrl || 'https://g.page/bizzauto/review'} size={100} />
+                <p className="text-xs text-gray-500 mt-2">Scan to leave a Google review</p>
+              </div>
+              <div className="flex gap-2">
+                <input type="text" value={reviewUrl || 'https://g.page/bizzauto/review'} readOnly
+                  className="flex-1 px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-sm font-mono"
+                  onChange={e => setReviewUrl(e.target.value)} />
+                <button onClick={() => copyReviewLink(reviewUrl || 'https://g.page/bizzauto/review', 'combined')}
+                  className="px-3 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 text-sm flex items-center gap-1">
+                  <Copy size={12} /> Copy
+                </button>
+              </div>
+              <div className="text-center">
+                <p className="text-sm text-gray-600">Scans: {totalScans}</p>
+                <p className="text-xs text-gray-500">Reviews received: {totalReviews}</p>
+              </div>
+            </div>
           </div>
         </div>
       )}
-
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        {[
-          { label: 'Total Scans', value: totalScans.toLocaleString(), icon: <QrCode size={20} className="text-amber-500" /> },
-          { label: 'Reviews Collected', value: (reviewStats.total || totalReviews).toLocaleString(), icon: <Star size={20} className="text-green-500" /> },
-          { label: 'Avg Rating', value: reviewStats.average > 0 ? reviewStats.average.toFixed(1) : `${avgConversion}%`, icon: <BarChart3 size={20} className="text-blue-500" />, sub: reviewStats.average > 0 ? 'avg rating' : 'conversion' },
-          { label: 'Active QR Codes', value: qrCodes.filter(q => q.status === 'active').length, icon: <Zap size={20} className="text-purple-500" /> },
-        ].map((stat, i) => (
-          <div key={i} className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
-            <div className="flex items-center gap-2 mb-2">{stat.icon}<span className="text-xs text-gray-500">{stat.label}</span></div>
-            <p className="text-2xl font-bold">{stat.value}</p>
-            {'sub' in stat && stat.sub && <p className="text-xs text-gray-400">{stat.sub}</p>}
-          </div>
-        ))}
-      </div>
 
       {/* Tabs */}
       <div className="flex gap-2 mb-6 overflow-x-auto pb-2">
@@ -265,10 +302,10 @@ export default function GoogleReviewsQRPage() {
         ))}
       </div>
 
-      {/* QR Codes View */}
-      {view === 'qr' && (
+      {/* Rest of the content... */}
+      {view === 'qr' ? (
         <div className="space-y-4">
-          {qrCodes.length === 0 && (
+          {qrCodes.length === 0 ? (
             <div className="text-center py-12 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700">
               <QrCode size={48} className="mx-auto mb-4 text-gray-300" />
               <p className="text-gray-500 mb-3">No QR codes yet</p>
@@ -276,7 +313,7 @@ export default function GoogleReviewsQRPage() {
                 Create Your First QR Code
               </button>
             </div>
-          )}
+        ) : null}
           {qrCodes.map(qr => (
             <div key={qr.id} className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
               <div className="flex flex-col sm:flex-row items-start gap-4">
@@ -324,10 +361,246 @@ export default function GoogleReviewsQRPage() {
             </div>
           ))}
         </div>
-      )}
+      ) : null}
 
       {/* Auto-Reply View */}
-      {view === 'auto-reply' && (
+      {view === 'auto-reply' ? (
+        <div className="bg-white dark:bg-gray-800 rounded-xl p-6 border border-gray-200 dark:border-gray-700">
+          <h3 className="font-semibold mb-4 flex items-center gap-2"><Shield size={20} className="text-amber-500" /> Auto-Reply to Reviews</h3>
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <Shield className="text-amber-500" size={20} />
+              <h3 className="font-semibold">Auto-Reply to Reviews</h3>
+            </div>
+            <button onClick={() => setAutoReplyEnabled(!autoReplyEnabled)}
+              className={`w-12 h-6 rounded-full transition-colors ${autoReplyEnabled ? 'bg-amber-500' : 'bg-gray-300 dark:bg-gray-600'} relative`}>
+              <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform shadow ${autoReplyEnabled ? 'translate-x-6' : 'translate-x-0.5'}`} />
+            </button>
+          </div>
+          <p className="text-sm text-gray-500 mb-4">AI automatically replies to Google reviews based on star rating.</p>
+
+          {autoReplyEnabled && (
+            <div className="space-y-3">
+              {[5,4,3,2,1].map(stars => {
+                if (stars === 5) return { label: '5 Star', reply: 'Thank you so much for the amazing review! We\'re thrilled you had a great experience. 🙏', color: 'green' };
+                if (stars === 4) return { label: '4 Star', reply: 'Thanks for your feedback! We\'re glad you enjoyed it. Let us know if there\'s anything we can improve.', color: 'blue' };
+                if (stars === 3) return { label: '3 Star', reply: 'Thank you for your feedback. We\'d love to hear how we can improve your experience.', color: 'yellow' };
+                if (stars === 2) return { label: 'Negative', reply: 'We\'re sorry to hear about your experience. Please contact us directly so we can make it right.', color: 'red' };
+                if (stars === 1) return { label: '1 Star', reply: 'We are disappointed with your experience. Please contact us immediately.', color: 'red' };
+                return null;
+              }).filter(r => r).map(rule => (
+                <div key={rule.label} className="p-4 rounded-lg bg-gray-50 dark:bg-gray-700/50 border border-gray-100 dark:border-gray-600">
+                  <div className="flex items-center gap-2 mb-2">
+                    <div className="flex gap-0.5">{[1,2,3,4,5].map(s => <Star key={s} size={14} className={s <= 5 ? 'text-amber-400 fill-amber-400' : 'text-gray-300'} />)}</div>
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300">{rule.label}</span>
+                  </div>
+                  <p className="text-sm text-gray-600 dark:text-gray-300">{rule.reply}</p>
+                </div>
+              ))}
+              <p className="text-xs text-gray-400 mt-2">Auto-reply uses AI to personalize responses for each review.</p>
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {/* Analytics View */}
+      {view === 'analytics' ? (
+        <div className="bg-white dark:bg-gray-800 rounded-xl p-6 border border-gray-200 dark:border-gray-700">
+          <h3 className="font-semibold mb-4 flex items-center gap-2"><BarChart3 size={20} className="text-amber-500" /> Review Analytics</h3>
+          <h3 className="font-semibold mb-4 flex items-center gap-2"><BarChart3 size={20} className="text-amber-500" /> Review Analytics</h3>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+            <div className="text-center p-4 bg-amber-50 dark:bg-amber-900/10 rounded-xl">
+              <p className="text-3xl font-bold text-amber-600">{reviewStats.average > 0 ? reviewStats.average.toFixed(1) : '—'}</p>
+              <p className="text-xs text-gray-500 mt-1">Avg Rating</p>
+            </div>
+            <div className="text-center p-4 bg-green-50 dark:bg-green-900/10 rounded-xl">
+              <p className="text-3xl font-bold text-green-600">{reviewStats.total || reviews.length}</p>
+              <p className="text-xs text-gray-500 mt-1">Total Reviews</p>
+            </div>
+            <div className="text-center p-4 bg-blue-50 dark:bg-blue-900/10 rounded-xl">
+              <p className="text-3xl font-bold text-blue-600">{totalScans.toLocaleString()}</p>
+              <p className="text-xs text-gray-500 mt-1">QR Scans</p>
+            </div>
+            <div className="text-center p-4 bg-purple-50 dark:bg-purple-900/10 rounded-xl">
+              <p className="text-3xl font-bold text-purple-600">{avgConversion}%</p>
+              <p className="text-xs text-gray-500 mt-1">Scan→Review</p>
+            </div>
+          </div>
+
+          {/* Real Reviews */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl p-6 border border-gray-200 dark:border-gray-700">
+            <h4 className="font-semibold mb-4">Recent Reviews</h4>
+            {loadingReviews ? (
+              <div className="flex items-center justify-center py-8"><Loader2 size={24} className="animate-spin text-gray-400" /></div>
+            ) : reviews.length === 0 ? (
+              <p className="text-center text-gray-500 py-8 text-sm">No reviews found. Connect Google Business in <a href="/google-business" className="underline text-amber-600">Google Profile</a>.</p>
+            ) : (
+              <div className="space-y-3">
+                {reviews.map((review) => (
+                  <div key={review.id} className="p-3 rounded-lg bg-gray-50 dark:bg-gray-700/50">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="font-medium text-sm">{review.author}</span>
+                      <div className="flex gap-0.5">{[1,2,3,4,5].map(s => <Star key={s} size={12} className={s <= review.rating ? 'text-amber-400 fill-amber-400' : 'text-gray-300'} />)}</div>
+                      <span className="text-xs text-gray-500 ml-auto">{review.time}</span>
+                    </div>
+                    <p className="text-sm text-gray-600 dark:text-gray-300">{review.text}</p>
+                    {review.replied && (
+                      <div className="mt-2 pl-3 border-l-2 border-green-300 dark:border-green-600">
+                        <p className="text-xs text-green-600 dark:text-green-400 font-medium">Auto-replied:</p>
+                        <p className="text-xs text-gray-500">{review.replyText}</p>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Settings View */}
+      {view === 'settings' ? (
+        <div className="bg-white dark:bg-gray-800 rounded-xl p-6 border border-gray-200 dark:border-gray-700">
+          <h3 className="font-semibold mb-4 flex items-center gap-2"><Settings size={20} className="text-amber-500" /> QR Code Settings</h3>
+          <div className="space-y-4 max-w-lg">
+            <div>
+              <label className="block text-sm font-medium mb-2">Google Review URL</label>
+              <input type="url" value={reviewUrl} onChange={e => setReviewUrl(e.target.value)}
+                placeholder="https://g.page/your-business/review"
+                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700" />
+              <p className="text-xs text-gray-500 mt-1">Your Google Maps review link. Find it in Google Business Profile dashboard.</p>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Negative Review Redirect URL</label>
+              <input type="url" value={negativeRedirect} onChange={e => setNegativeRedirect(e.target.value)}
+                placeholder="https://forms.gle/your-feedback-form"
+                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700" />
+              <p className="text-xs text-gray-500 mt-1">Customers leaving 1-3 star reviews will be redirected here instead of posting publicly.</p>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Quick Link</label>
+              <div className="flex gap-2">
+                <input type="text" value={reviewUrl || qrUrl} readOnly className="flex-1 px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-sm font-mono" />
+                <button onClick={() => copyReviewLink(reviewUrl || qrUrl, 'settings')} className="px-3 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 text-sm flex items-center gap-1">
+                  {copiedId === 'settings' ? <Check size={14} /> : <Copy size={14} />} Copy
+                </button>
+              </div>
+            </div>
+            <div className="pt-2">
+              <button onClick={() => { toast.success('Settings saved!'); }}
+                className="px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700">
+                Save Settings
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Connection Status */}
+      {!googleConnected && (
+        <div className="mb-6 p-4 bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800 rounded-xl flex items-start gap-3">
+          <AlertCircle size={20} className="text-amber-500 mt-0.5 shrink-0" />
+          <div>
+            <p className="text-sm font-medium text-amber-800 dark:text-amber-200">Google Business not connected</p>
+            <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">Connect your Google Business Profile in <a href="/google-business" className="underline font-medium">Google Profile</a> to see real reviews and analytics.</p>
+          </div>
+        </div>
+      )}
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        {[
+          { label: 'Total Scans', value: totalScans.toLocaleString(), icon: <QrCode size={20} className="text-amber-500" /> },
+          { label: 'Reviews Collected', value: (reviewStats.total || totalReviews).toLocaleString(), icon: <Star size={20} className="text-green-500" /> },
+          { label: 'Avg Rating', value: reviewStats.average > 0 ? reviewStats.average.toFixed(1) : `${avgConversion}%`, icon: <BarChart3 size={20} className="text-blue-500" />, sub: reviewStats.average > 0 ? 'avg rating' : 'conversion' },
+          { label: 'Active QR Codes', value: qrCodes.filter(q => q.status === 'active').length, icon: <Zap size={20} className="text-purple-500" /> },
+        ].map((stat, i) => (
+          <div key={i} className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
+            <div className="flex items-center gap-2 mb-2">{stat.icon}<span className="text-xs text-gray-500">{stat.label}</span></div>
+            <p className="text-2xl font-bold">{stat.value}</p>
+            {'sub' in stat && stat.sub && <p className="text-xs text-gray-400">{stat.sub}</p>}
+          </div>
+        ))}
+      </div>
+
+      {/* Tabs */}
+      <div className="flex gap-2 mb-6 overflow-x-auto pb-2">
+        {[
+          { id: 'qr', label: 'QR Codes', icon: <QrCode size={16} /> },
+          { id: 'auto-reply', label: 'Auto-Reply', icon: <MessageSquare size={16} /> },
+          { id: 'analytics', label: 'Analytics', icon: <BarChart3 size={16} /> },
+          { id: 'settings', label: 'Settings', icon: <Settings size={16} /> },
+        ].map(tab => (
+          <button key={tab.id} onClick={() => setView(tab.id as typeof view)}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap ${view === tab.id ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'}`}>
+            {tab.icon} {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* QR Codes View */}
+      {view === 'qr' ? (
+        <div className="space-y-4">
+          {qrCodes.length === 0 ? (
+            <div className="text-center py-12 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700">
+              <QrCode size={48} className="mx-auto mb-4 text-gray-300" />
+              <p className="text-gray-500 mb-3">No QR codes yet</p>
+              <button onClick={() => setShowCreateModal(true)} className="px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 text-sm">
+                Create Your First QR Code
+              </button>
+            </div>
+        ) : null}
+          {qrCodes.map(qr => (
+            <div key={qr.id} className="bg-white dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
+              <div className="flex flex-col sm:flex-row items-start gap-4">
+                {/* QR Preview */}
+                <div id={`qr-svg-${qr.id}`} className="w-24 h-24 flex items-center justify-center bg-white rounded-lg border border-gray-100 shrink-0">
+                  <QRCodeSVG value={qr.url} size={80} fgColor={qr.fgColor} bgColor={qr.bgColor} />
+                </div>
+
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-semibold truncate">{qr.name}</h3>
+                    <button onClick={() => toggleQRStatus(qr.id)} className={`px-2 py-0.5 text-xs rounded-full cursor-pointer ${qr.status === 'active' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400'}`}>
+                      {qr.status}
+                    </button>
+                  </div>
+                  <p className="text-sm text-gray-500 truncate flex items-center gap-1 mt-1">
+                    <LinkIcon size={12} /> {qr.url}
+                  </p>
+                  <div className="flex gap-4 mt-1 text-xs text-gray-500">
+                    <span>{qr.scans.toLocaleString()} scans</span>
+                    <span>{qr.reviews} reviews</span>
+                    <span>Created {qr.createdAt}</span>
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div className="flex gap-1 flex-wrap">
+                  <button onClick={() => downloadQR(qr.id)} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-gray-600 dark:text-gray-400" title="Download QR PNG">
+                    <Download size={16} />
+                  </button>
+                  <button onClick={() => copyReviewLink(qr.url, qr.id)} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-gray-600 dark:text-gray-400" title="Copy Review Link">
+                    {copiedId === qr.id ? <Check size={16} className="text-green-500" /> : <Copy size={16} />}
+                  </button>
+                  <button onClick={() => setShowPreview(qr.id)} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-gray-600 dark:text-gray-400" title="Preview Large">
+                    <Eye size={16} />
+                  </button>
+                  <a href={qr.url} target="_blank" rel="noopener noreferrer" className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-gray-600 dark:text-gray-400" title="Open Review Page">
+                    <ExternalLink size={16} />
+                  </a>
+                  <button onClick={() => deleteQR(qr.id)} className="p-2 hover:bg-red-50 dark:hover:bg-red-900/20 text-red-500 rounded-lg" title="Delete">
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {/* Auto-Reply View */}
+      {view === 'auto-reply' ? (
         <div className="space-y-4">
           <div className="bg-white dark:bg-gray-800 rounded-xl p-6 border border-gray-200 dark:border-gray-700">
             <div className="flex items-center justify-between mb-4">
@@ -363,10 +636,10 @@ export default function GoogleReviewsQRPage() {
             )}
           </div>
         </div>
-      )}
+      ) : null}
 
       {/* Analytics View */}
-      {view === 'analytics' && (
+      {view === 'analytics' ? (
         <div className="space-y-4">
           <div className="bg-white dark:bg-gray-800 rounded-xl p-6 border border-gray-200 dark:border-gray-700">
             <h3 className="font-semibold mb-4 flex items-center gap-2"><BarChart3 size={20} className="text-amber-500" /> Review Analytics</h3>
@@ -419,10 +692,10 @@ export default function GoogleReviewsQRPage() {
             )}
           </div>
         </div>
-      )}
+      ) : null}
 
       {/* Settings View */}
-      {view === 'settings' && (
+      {view === 'settings' ? (
         <div className="bg-white dark:bg-gray-800 rounded-xl p-6 border border-gray-200 dark:border-gray-700">
           <h3 className="font-semibold mb-4 flex items-center gap-2"><Settings size={20} className="text-amber-500" /> QR Code Settings</h3>
           <div className="space-y-4 max-w-lg">
@@ -457,7 +730,7 @@ export default function GoogleReviewsQRPage() {
             </div>
           </div>
         </div>
-      )}
+      ) : null}
 
         </div>{/* end main content */}
 
