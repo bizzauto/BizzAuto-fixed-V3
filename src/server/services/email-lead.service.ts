@@ -546,26 +546,38 @@ export class EmailLeadService {
                           : null;
 
                         if (existing) {
+                          // Light enrichment on repeat — never re-send auto-reply
                           result.skipped++;
-                          console.log(`[${platformName}] Duplicate: ${phone}`);
+                          try {
+                            const patch: any = { lastActivity: new Date() };
+                            if (!existing.name && leadData?.name) patch.name = leadData.name;
+                            if (!existing.city && leadData?.city) patch.city = leadData.city;
+                            const existingMeta = ((existing.metadata as any) || {});
+                            const patchMeta: any = { ...existingMeta };
+                            if (!existingMeta.product && leadData?.product) patchMeta.product = leadData.product;
+                            if (!existingMeta.requirement && leadData?.requirement) patchMeta.requirement = leadData.requirement;
+                            if (Object.keys(patchMeta).length !== Object.keys(existingMeta).length) patch.metadata = patchMeta;
+                            if (Object.keys(patch).length > 1 || patch.metadata) {
+                              await prisma.contact.update({ where: { id: existing.id }, data: patch });
+                            }
+                          } catch {
+                            // enrichment is best-effort
+                          }
+                          console.log(`[${platformName}] Duplicate (enriched): ${phone}`);
                           return;
                         }
 
                         // Use name from parser or fallback display name
                         const name = leadData?.name || emailText.match(/Buyer\s+Name[^\n]+/i)?.[0]?.replace(/Buyer\s+Name[\s:]*/i, '').trim() || `${platformName} Customer`;
 
+                        // Email Message-ID = idempotency key (same email never captured twice)
+                        const idempotencyKey = (parsed as any).messageId || `${platform}:${phone || email}`;
+                        const pipelineOpts: any = { idempotencyKey };
+                        if (options.spreadsheetId) pipelineOpts.spreadsheetId = options.spreadsheetId;
+
                         // Capture lead
                         let contact;
-                        if (platform === 'indiamart') {
-                          contact = await LeadCaptureService.captureIndiaMARTLead(businessId, {
-                            name,
-                            phone,
-                            email: email || undefined,
-                            product: leadData?.product || '',
-                            requirement: leadData?.requirement || '',
-                            city: leadData?.city || '',
-                          });
-                        } else if (platform === 'justdial') {
+                        if (platform === 'justdial') {
                           contact = await LeadCaptureService.captureJustDialLead(businessId, {
                             name,
                             phone,
@@ -575,20 +587,25 @@ export class EmailLeadService {
                             message: leadData?.requirement || '',
                           });
                         } else {
-                          contact = await LeadCaptureService.captureIndiaMARTLead(businessId, {
-                            name,
-                            phone,
-                            email: email || undefined,
-                            product: leadData?.product || '',
-                            requirement: leadData?.requirement || '',
-                            city: leadData?.city || '',
-                          });
-                          if (contact) {
-                            await prisma.contact.update({
-                              where: { id: contact.id },
-                              data: { source: 'tradeindia', tags: ['TradeIndia', 'Lead'] },
-                            });
-                          }
+                          // indiaMART + TradeIndia share the marketplace capture helper;
+                          // opts set the correct source/tags so TradeIndia isn't mislabelled
+                          const isTradeIndia = platform === 'tradeindia';
+                          contact = await LeadCaptureService.captureIndiaMARTLead(
+                            businessId,
+                            {
+                              name,
+                              phone,
+                              email: email || undefined,
+                              product: leadData?.product || '',
+                              requirement: leadData?.requirement || '',
+                              city: leadData?.city || '',
+                            },
+                            idempotencyKey,
+                            {
+                              ...pipelineOpts,
+                              ...(isTradeIndia ? { source: 'tradeindia', tags: ['TradeIndia', 'Lead'] } : {}),
+                            }
+                          );
                         }
 
                         result.newLeads++;

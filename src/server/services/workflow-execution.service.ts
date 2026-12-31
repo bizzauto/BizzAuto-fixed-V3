@@ -12,6 +12,36 @@ interface WorkflowContext {
   nodeResults: Record<string, any>;
 }
 
+// Trigger nodes only start the workflow — they perform no action themselves.
+const TRIGGER_NODE_TYPES = new Set([
+  'lead_created',
+  'message_received',
+  'tag_added',
+  'contact_created',
+  'webhook_received',
+  'schedule',
+  'trigger',
+]);
+
+/**
+ * WorkflowBuilder saves nodes as { type: 'workflowNode', data: { nodeType, config } }.
+ * Older/alternate flows store the type directly on node.type or node.data.type.
+ * Resolve the real action type from any of those shapes.
+ */
+function resolveNodeType(node: any): string {
+  return node?.data?.nodeType || node?.type || node?.data?.type || 'unknown';
+}
+
+/**
+ * Flatten node settings: WorkflowBuilder keeps user config under data.config,
+ * while the engine historically read flat fields (data.message etc.).
+ * Merge config up so handlers can read either shape.
+ */
+function flattenNodeData(node: any): any {
+  const data = node?.data || {};
+  return data.config && typeof data.config === 'object' ? { ...data, ...data.config } : data;
+}
+
 // Execute a single node and return its result
 async function executeNode(
   nodeType: string,
@@ -33,8 +63,7 @@ async function executeNode(
   switch (nodeType) {
     case 'send_whatsapp':
     case 'send_message': {
-      const { default: axios } = await import('axios');
-      const message = interpolateTemplate(data.message || data.template || 'Hello!', { contact, trigger: ctx.triggerData, previous: previousOutput });
+      const message = interpolateTemplate(data.message || data.template || 'Hello!', { contact, trigger: ctx.triggerData, business: ctx.triggerData.business, previous: previousOutput });
       const to = data.to || phone;
       if (!to) return { sent: false, error: 'No phone number' };
 
@@ -73,27 +102,27 @@ async function executeNode(
     }
 
     case 'send_email': {
-      const { default: nodemailer } = await import('nodemailer');
-      const subject = interpolateTemplate(data.subject || 'Message from BizzAuto', { contact, trigger: ctx.triggerData });
-      const body = interpolateTemplate(data.message || data.body || '', { contact, trigger: ctx.triggerData });
+      const subject = interpolateTemplate(data.subject || 'Message from BizzAuto', { contact, trigger: ctx.triggerData, business: ctx.triggerData.business });
+      const body = interpolateTemplate(data.message || data.body || '', { contact, trigger: ctx.triggerData, business: ctx.triggerData.business });
       const toEmail = data.to || email;
 
       if (!toEmail) return { sent: false, error: 'No email address' };
 
       try {
-        const transporter = nodemailer.createTransport({
-          host: process.env.SMTP_HOST || 'smtp.gmail.com',
-          port: Number(process.env.SMTP_PORT) || 587,
-          secure: false,
-          auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-        });
-
-        await transporter.sendMail({
-          from: process.env.SMTP_FROM || process.env.SMTP_USER,
-          to: toEmail,
+        // Use EmailService so the business's saved SMTP config is respected
+        const { EmailService } = await import('./email.service.js');
+        const sendResult = await EmailService.sendEmail(
+          toEmail,
           subject,
-          html: body,
-        });
+          `<p>${body.replace(/\n/g, '<br/>')}</p>`,
+          undefined,
+          undefined,
+          ctx.businessId
+        );
+
+        if (!sendResult.success) {
+          return { sent: false, error: sendResult.error || 'Failed to send email' };
+        }
 
         await prisma.message.create({
           data: {
@@ -125,16 +154,41 @@ async function executeNode(
       if (data.name) updateData.name = data.name;
       if (data.email) updateData.email = data.email;
       if (data.status) updateData.status = data.status;
+      if (data.stage) updateData.stage = data.stage;
       if (data.dealValue) updateData.dealValue = parseFloat(data.dealValue);
-      if (data.notes) updateData.notes = data.notes;
+      if (data.city) updateData.city = data.city;
+      if (data.state) updateData.state = data.state;
 
-      await prisma.contact.update({ where: { id: contactId }, data: updateData });
+      if (Object.keys(updateData).length > 0) {
+        await prisma.contact.update({ where: { id: contactId }, data: updateData });
+      }
+
+      // Contact has no `notes` column — store notes as an activity instead
+      if (data.notes) {
+        await prisma.activity.create({
+          data: {
+            businessId: ctx.businessId,
+            contactId,
+            type: 'note',
+            title: data.notesTitle || 'Note added by workflow',
+            content: String(data.notes),
+            metadata: { workflowId: ctx.workflowId },
+            createdBy: 'system',
+          },
+        });
+      }
+
       return { updated: true, fields: updateData };
     }
 
     case 'add_tag': {
       if (!contactId) return { tagged: false, error: 'No contact ID' };
-      const tags = Array.isArray(data.tags) ? data.tags : (data.tags || '').split(',').map((t: string) => t.trim());
+      // WorkflowBuilder stores a single tag in config.tagName; older flows use data.tags
+      const rawTags = data.tags ?? data.tagName ?? data.tag ?? '';
+      const tags = (Array.isArray(rawTags) ? rawTags : String(rawTags).split(','))
+        .map((t: string) => String(t).trim())
+        .filter(Boolean);
+      if (tags.length === 0) return { tagged: false, error: 'No tags provided' };
       const contact = await prisma.contact.findUnique({ where: { id: contactId } });
       const existingTags = (contact?.tags as string[]) || [];
       const newTags = [...new Set([...existingTags, ...tags])];
@@ -226,16 +280,18 @@ async function executeNode(
             overallScore = Math.floor((engagementScore + recencyScore + intentScore + fitScore) / 4);
           }
 
+          const scoreCategory = overallScore >= 80 ? 'hot' : overallScore >= 50 ? 'warm' : 'cold';
+
           await prisma.leadScore.upsert({
             where: { businessId_contactId: { businessId: ctx.businessId, contactId } },
             update: { 
-              score: overallScore, engagementScore, recencyScore, 
+              score: overallScore, category: scoreCategory, engagementScore, recencyScore, 
               intentScore, fitScore, lastScoredAt: new Date() 
             },
             create: { 
               businessId: ctx.businessId,
               contactId: contactId, 
-              score: overallScore, engagementScore, recencyScore, 
+              score: overallScore, category: scoreCategory, engagementScore, recencyScore, 
               intentScore, fitScore, lastScoredAt: new Date() 
             }
           });
@@ -271,17 +327,36 @@ async function executeNode(
     case 'condition':
     case 'if_else': {
       const field = data.field || 'source';
-      const value = data.value || '';
+      const value = data.value ?? '';
       const operator = data.operator || 'equals';
-      const fieldValue = ctx.triggerData[field] || contact[field] || previousOutput?.[field] || '';
+
+      // Resolve the field from trigger data → contact → previous node output
+      let fieldValue =
+        ctx.triggerData[field] ??
+        contact[field] ??
+        (field === 'temperature' || field === 'leadScore'
+          ? contact.leadScore || contact.temperature || (contact.metadata as any)?.temperature
+          : undefined) ??
+        previousOutput?.[field] ??
+        '';
+
+      const numField = Number(fieldValue);
+      const numValue = Number(value);
+      const hasNumbers = Number.isFinite(numField) && Number.isFinite(numValue);
 
       let result = false;
       switch (operator) {
         case 'equals': result = String(fieldValue) === String(value); break;
         case 'not_equals': result = String(fieldValue) !== String(value); break;
         case 'contains': result = String(fieldValue).toLowerCase().includes(String(value).toLowerCase()); break;
-        case 'gt': result = Number(fieldValue) > Number(value); break;
-        case 'lt': result = Number(fieldValue) < Number(value); break;
+        case 'gt':
+        case 'greater_than': result = hasNumbers && numField > numValue; break;
+        case 'lt':
+        case 'less_than': result = hasNumbers && numField < numValue; break;
+        case 'gte':
+        case 'greater_than_or_equal': result = hasNumbers && numField >= numValue; break;
+        case 'lte':
+        case 'less_than_or_equal': result = hasNumbers && numField <= numValue; break;
         default: result = String(fieldValue) === String(value);
       }
 
@@ -289,28 +364,44 @@ async function executeNode(
     }
 
     case 'delay':
-    case 'wait': {
-      // Parse duration string (e.g., "30m", "1h", "2d") to milliseconds
-      const durationStr = data.duration || '1h';
-      let delayMs = 60 * 60 * 1000; // default 1h
-      const match = durationStr.match(/^(\d+)(m|h|d)$/);
-      if (match) {
-        const val = parseInt(match[1]);
-        if (match[2] === 'm') delayMs = val * 60 * 1000;
-        else if (match[2] === 'h') delayMs = val * 60 * 60 * 1000;
-        else if (match[2] === 'd') delayMs = val * 24 * 60 * 60 * 1000;
+    case 'wait':
+    case 'wait_delay': {
+      // Two shapes are supported:
+      //  1. WorkflowBuilder config: { duration: 30, unit: 'minutes' }
+      //  2. Legacy string: { duration: '30m' | '1h' | '2d' }
+      let delayMs: number;
+      const durationVal = Number(data.duration ?? data.delay ?? NaN);
+      const unit = String(data.unit || '').toLowerCase();
+
+      if (Number.isFinite(durationVal) && unit) {
+        if (unit.startsWith('s')) delayMs = durationVal * 1000;
+        else if (unit.startsWith('h')) delayMs = durationVal * 60 * 60 * 1000;
+        else if (unit.startsWith('d')) delayMs = durationVal * 24 * 60 * 60 * 1000;
+        else delayMs = durationVal * 60 * 1000; // minutes (default)
+      } else {
+        const durationStr = String(data.duration || '1h');
+        delayMs = 60 * 60 * 1000;
+        const match = durationStr.match(/^(\d+)\s*(ms|s|m|h|d)?$/i);
+        if (match) {
+          const val = parseInt(match[1]);
+          const u = (match[2] || 'h').toLowerCase();
+          if (u === 'ms') delayMs = val;
+          else if (u === 's') delayMs = val * 1000;
+          else if (u === 'm') delayMs = val * 60 * 1000;
+          else if (u === 'h') delayMs = val * 60 * 60 * 1000;
+          else delayMs = val * 24 * 60 * 60 * 1000;
+        }
       }
 
-      // For short delays (≤30s), actually wait in-process
+      // Short waits (≤30s) actually wait in-process
       if (delayMs <= 30000) {
         await new Promise(resolve => setTimeout(resolve, delayMs));
-        return { waited: true, duration: durationStr, actualMs: delayMs, scheduled: false };
+        return { waited: true, delayMs, scheduled: false };
       }
 
-      // For longer delays, the workflow should be re-queued via BullMQ
-      // Log warning — proper fix is to schedule remaining steps via queue
-      console.warn(`[Workflow] Delay node "${durationStr}" (${delayMs}ms) — in-process wait too long, continuing immediately. Implement queue-based scheduling for production.`);
-      return { waited: false, duration: durationStr, scheduled: false, warning: 'Long delays require queue-based scheduling' };
+      // Long waits can't block the process — signal the caller to schedule
+      // the remaining branch as a follow-up instead of continuing now.
+      return { waited: false, delayMs, scheduled: true };
     }
 
     case 'add_activity': {
@@ -366,6 +457,16 @@ export async function executeWorkflow(
   const edges = workflow.edges as any[];
   if (!Array.isArray(nodes) || nodes.length === 0) throw new Error('Workflow has no nodes');
 
+  // Provide business context so {{business.name}} / {{business.phone}}
+  // interpolate correctly inside node messages.
+  if (!triggerData.business) {
+    const biz = await prisma.business.findUnique({
+      where: { id: businessId },
+      select: { name: true, phone: true, autoReplyMessage: true },
+    });
+    if (biz) triggerData.business = biz;
+  }
+
   // Create execution record
   const execution = await prisma.workflowExecution.create({
     data: {
@@ -384,6 +485,9 @@ export async function executeWorkflow(
     triggerData,
     nodeResults: {},
   };
+
+  const triggerContact = triggerData.contact || {};
+  const contactId: string = triggerContact.id || triggerData.contactId || '';
 
   // Build adjacency list
   const adjacencyList: Record<string, string[]> = {};
@@ -412,14 +516,31 @@ export async function executeWorkflow(
     const node = nodes.find((n: any) => n.id === nodeId);
     if (!node) continue;
 
-    const nodeType = node.type || node.data?.type || 'unknown';
+    const nodeType = resolveNodeType(node);
+    const nodeData = flattenNodeData(node);
+    const isTriggerNode = node.data?.category === 'trigger' || TRIGGER_NODE_TYPES.has(nodeType);
 
     try {
+      // Trigger nodes just start the flow — record them and continue.
+      if (isTriggerNode) {
+        ctx.nodeResults[nodeId] = {
+          nodeType,
+          label: node.data?.label || node.label || nodeType,
+          status: 'completed',
+          executedAt: new Date().toISOString(),
+          output: { triggered: true, trigger: nodeType },
+        };
+        for (const childId of adjacencyList[nodeId] || []) {
+          if (!visited.has(childId)) queue.push(childId);
+        }
+        continue;
+      }
+
       const previousOutput = Object.values(ctx.nodeResults).length > 0
         ? Object.values(ctx.nodeResults)[Object.values(ctx.nodeResults).length - 1]?.output
         : undefined;
 
-      const output = await executeNode(nodeType, node.data || {}, ctx, previousOutput);
+      const output = await executeNode(nodeType, nodeData, ctx, previousOutput);
 
       ctx.nodeResults[nodeId] = {
         nodeType,
@@ -448,8 +569,55 @@ export async function executeWorkflow(
         continue; // Don't add all children for condition nodes
       }
 
-      // Enqueue children
       const children = adjacencyList[nodeId] || [];
+
+      // Long delay: don't continue the branch now. If the next node is a
+      // message, schedule it as a pending AIFollowUp (sent by the scheduler
+      // dispatcher when due); otherwise just stop this branch.
+      if (output?.scheduled && output.delayMs > 30000) {
+        const nextId = children[0];
+        const nextNode = nextId ? nodes.find((n: any) => n.id === nextId) : null;
+        const nextType = nextNode ? resolveNodeType(nextNode) : null;
+
+        if (nextNode && contactId && ['send_whatsapp', 'send_message', 'send_email'].includes(nextType || '')) {
+          const nextData = flattenNodeData(nextNode);
+          const message = interpolateTemplate(
+            nextData.message || nextData.template || nextData.body || '',
+            { contact: triggerContact, trigger: ctx.triggerData, business: ctx.triggerData.business }
+          );
+          const channel = nextType === 'send_email' ? 'email' : 'whatsapp';
+          const scheduledAt = new Date(Date.now() + output.delayMs);
+
+          try {
+            await prisma.aIFollowUp.create({
+              data: {
+                businessId: ctx.businessId,
+                contactId,
+                triggerType: 'no_reply',
+                channel,
+                message,
+                scheduledAt,
+                status: 'pending',
+                nextAction: 'follow_up',
+              },
+            });
+            ctx.nodeResults[nextId] = {
+              nodeType: nextType,
+              label: nextNode.data?.label || nextType,
+              status: 'scheduled',
+              executedAt: new Date().toISOString(),
+              output: { scheduled: true, scheduledAt: scheduledAt.toISOString(), via: 'AIFollowUp' },
+            };
+            visited.add(nextId);
+            console.log(`[Workflow] Delayed message scheduled for ${scheduledAt.toISOString()} (${output.delayMs}ms)`);
+          } catch (err: any) {
+            console.error(`[Workflow] Failed to schedule delayed message:`, err.message);
+          }
+        }
+        continue; // Stop this branch — remaining steps run when the follow-up fires
+      }
+
+      // Enqueue children
       for (const childId of children) {
         if (!visited.has(childId)) {
           queue.push(childId);
@@ -471,7 +639,7 @@ export async function executeWorkflow(
   for (const node of nodes) {
     if (!visited.has(node.id)) {
       ctx.nodeResults[node.id] = {
-        nodeType: node.type || node.data?.type || 'unknown',
+        nodeType: resolveNodeType(node),
         label: node.data?.label || 'Unknown',
         status: 'skipped',
         executedAt: new Date().toISOString(),

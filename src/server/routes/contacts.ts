@@ -49,15 +49,29 @@ router.get('/', authenticate, async (req: any, res: any) => {
           _count: {
             select: { messages: true, activities: true },
           },
+          leadScores: {
+            orderBy: { lastUpdated: 'desc' },
+            take: 1,
+            select: { score: true, category: true, lastUpdated: true },
+          },
         },
       }),
       prisma.contact.count({ where }),
     ]);
 
+    // Map lead temperature so the CRM UI can show hot/warm/cold badges
+    const contactsWithScore = contacts.map((c: any) => ({
+      ...c,
+      leadScore: c.leadScores?.[0]?.category || null,
+      leadScoreValue: c.leadScores?.[0]?.score ?? null,
+      temperature: (c.metadata as any)?.temperature || c.leadScores?.[0]?.category || null,
+      leadScores: undefined,
+    }));
+
     res.json({
       success: true,
       data: {
-        contacts,
+        contacts: contactsWithScore,
         pagination: {
           total,
           page: Number(page),
@@ -94,6 +108,11 @@ router.get('/:id', authenticate, async (req: any, res: any) => {
           take: 50,
         },
         pipeline: true,
+        leadScores: {
+          orderBy: { lastUpdated: 'desc' },
+          take: 1,
+          select: { score: true, category: true, lastUpdated: true },
+        },
       },
     });
 
@@ -104,9 +123,17 @@ router.get('/:id', authenticate, async (req: any, res: any) => {
       });
     }
 
+    const leadScore = (contact as any).leadScores?.[0];
+
     res.json({
       success: true,
-      data: contact,
+      data: {
+        ...contact,
+        leadScore: leadScore?.category || null,
+        leadScoreValue: leadScore?.score ?? null,
+        temperature: (contact.metadata as any)?.temperature || leadScore?.category || null,
+        leadScores: undefined,
+      },
     });
   } catch (error: any) {
     console.error('Get contact error:', error);

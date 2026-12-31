@@ -11,6 +11,143 @@ interface ScoringFactors {
 }
 
 export class AiLeadScoringService {
+  /**
+   * Deterministic temperature scoring for marketplace leads
+   * (IndiaMART / JustDial / TradeIndia / Facebook / Instagram / website).
+   *
+   * Runs instantly at capture time — no AI call — and writes:
+   *  - LeadScore row (category hot/warm/cold + score + factors + reasons)
+   *  - exclusive Hot/Warm/Cold tag on the contact
+   *  - metadata.temperature for downstream conditions/workflows
+   */
+  static async scoreMarketplaceLead(
+    businessId: string,
+    contactId: string,
+    leadData: {
+      source?: string;
+      phone?: string;
+      email?: string;
+      name?: string;
+      product?: string;
+      requirement?: string;
+      city?: string;
+    } = {}
+  ): Promise<{ score: number; category: string; reasons: string[] } | null> {
+    try {
+      const contact = await prisma.contact.findUnique({ where: { id: contactId } });
+      if (!contact) return null;
+
+      const source = String(leadData.source || contact.source || '').toLowerCase();
+      const phone = leadData.phone || contact.phone || '';
+      const email = leadData.email || contact.email || '';
+      const name = leadData.name || contact.name || '';
+      const product = leadData.product || (contact.metadata as any)?.product || '';
+      const requirement = leadData.requirement || (contact.metadata as any)?.requirement || '';
+      const city = leadData.city || contact.city || (contact.metadata as any)?.city || '';
+
+      const factors: { factor: string; points: number }[] = [];
+      const reasons: string[] = [];
+      let score = 30; // base — a captured lead exists
+
+      // Paid marketplace buyer leads (IndiaMART/TradeIndia/JustDial) are
+      // high-intent; social ads and website forms are colder.
+      if (['indiamart', 'tradeindia', 'justdial'].includes(source)) {
+        score += 25;
+        factors.push({ factor: 'marketplace_source', points: 25 });
+        reasons.push(`High-intent ${source} buyer lead`);
+      } else if (source.includes('facebook') || source.includes('instagram')) {
+        score += 10;
+        factors.push({ factor: 'paid_ad_source', points: 10 });
+        reasons.push('Paid ad lead — needs nurturing');
+      } else {
+        factors.push({ factor: 'base_source', points: 0 });
+      }
+
+      if (phone && phone.replace(/\D/g, '').length >= 10) {
+        score += 20;
+        factors.push({ factor: 'valid_phone', points: 20 });
+        reasons.push('Valid phone — WhatsApp reachable');
+      }
+
+      if (email) {
+        score += 10;
+        factors.push({ factor: 'email_available', points: 10 });
+        reasons.push('Email available for follow-up');
+      }
+
+      if (name && name.length > 2 && !/customer|lead|buyer/i.test(name)) {
+        score += 5;
+        factors.push({ factor: 'named_lead', points: 5 });
+      }
+
+      if (product || requirement) {
+        score += 15;
+        factors.push({ factor: 'clear_requirement', points: 15 });
+        reasons.push('Requirement/product specified');
+      }
+
+      if (city) {
+        score += 5;
+        factors.push({ factor: 'location_available', points: 5 });
+      }
+
+      score = Math.min(100, score);
+      const category = score >= 75 ? 'hot' : score >= 50 ? 'warm' : 'cold';
+
+      // Upsert LeadScore
+      await prisma.leadScore.upsert({
+        where: { businessId_contactId: { businessId, contactId } },
+        update: {
+          score,
+          category,
+          factors,
+          reasons: { reasons, source: 'marketplace_lead' },
+          aiModel: 'marketplace_lead_v1',
+          aiConfidence: 0.8,
+          intentScore: score,
+          lastScoredAt: new Date(),
+        },
+        create: {
+          businessId,
+          contactId,
+          score,
+          category,
+          factors,
+          reasons: { reasons, source: 'marketplace_lead' },
+          aiModel: 'marketplace_lead_v1',
+          aiConfidence: 0.8,
+          intentScore: score,
+          lastScoredAt: new Date(),
+        },
+      });
+
+      // Exclusive temperature tag (Hot / Warm / Cold) + metadata.temperature
+      const temperatureTag = category.charAt(0).toUpperCase() + category.slice(1);
+      const TEMP_TAGS = ['Hot', 'Warm', 'Cold'];
+      const existingTags = (contact.tags as string[]) || [];
+      const newTags = [...new Set([...existingTags.filter((t) => !TEMP_TAGS.includes(t)), temperatureTag])];
+
+      await prisma.contact.update({
+        where: { id: contactId },
+        data: {
+          tags: newTags,
+          metadata: {
+            ...((contact.metadata as any) || {}),
+            temperature: category,
+            leadScore: score,
+            scoredAt: new Date().toISOString(),
+          },
+        },
+      });
+
+      console.log(`[LeadScore] ${source || 'lead'} → ${category.toUpperCase()} (${score}/100) for ${name || contactId}`);
+      return { score, category, reasons };
+    } catch (err: any) {
+      console.error('[LeadScore] Marketplace scoring failed:', err?.message);
+      return null;
+    }
+  }
+
   static async scoreContact(contactId: string, businessId: string): Promise<{
     score: number;
     category: string;

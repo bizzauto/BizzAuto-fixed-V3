@@ -308,12 +308,13 @@ leadProcessingWorker = new Worker(
         });
         break;
       default:
-        // Generic lead capture via upsert
+        // Generic lead capture via upsert, then the shared ideal-flow pipeline
         contact = await LeadCaptureService.upsertContact(businessId, {
           name: leadData.name || 'Website Lead',
           phone: leadData.phone || '',
           email: leadData.email,
           company: leadData.company,
+          city: leadData.city,
           source,
           tags: [source.charAt(0).toUpperCase() + source.slice(1), 'Lead'],
           metadata: {
@@ -321,6 +322,8 @@ leadProcessingWorker = new Worker(
             capturedAt: new Date().toISOString(),
           },
         });
+        await LeadCaptureService.runLeadPipeline(businessId, contact, source, leadData)
+          .catch((e: any) => console.error('[LeadWorker] Pipeline failed:', e.message));
         break;
     }
 
@@ -335,24 +338,34 @@ leadProcessingWorker = new Worker(
       processed: true,
     };
 
-    // 1. Auto-assign lead to a sales rep
+    // 1. Auto-assign lead to a sales rep (skip if the capture pipeline
+    //    already assigned it — avoids duplicate lead_assigned activities)
     try {
-      const assignedUserId = await LeadCaptureService.autoAssignLead(businessId, contact.id, {
-        roundRobin: true,
-      });
-      if (assignedUserId) {
-        await prisma.activity.create({
-          data: {
-            businessId,
-            contactId: contact.id,
-            type: 'lead_assigned',
-            title: 'Lead auto-assigned',
-            content: `Lead from ${source} assigned to team member`,
-            createdBy: 'system',
-            metadata: { source, assignedTo: assignedUserId, assignedBy: 'system' },
-          },
+      if (contact.assignedTo) {
+        results.assignedTo = contact.assignedTo;
+        results.assignedBy = 'lead_pipeline';
+      } else {
+        const assignedUserId = await LeadCaptureService.autoAssignLead(businessId, contact.id, {
+          roundRobin: true,
         });
-        results.assignedTo = assignedUserId;
+        if (assignedUserId) {
+          await prisma.contact.update({
+            where: { id: contact.id },
+            data: { assignedTo: assignedUserId },
+          });
+          await prisma.activity.create({
+            data: {
+              businessId,
+              contactId: contact.id,
+              type: 'lead_assigned',
+              title: 'Lead auto-assigned',
+              content: `Lead from ${source} assigned to team member`,
+              createdBy: 'system',
+              metadata: { source, assignedTo: assignedUserId, assignedBy: 'system' },
+            },
+          });
+          results.assignedTo = assignedUserId;
+        }
       }
     } catch (error: any) {
       console.error('Lead auto-assignment error:', error.message);

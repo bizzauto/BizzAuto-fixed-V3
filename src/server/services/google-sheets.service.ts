@@ -78,6 +78,114 @@ export class GoogleSheetsService {
   }
 
   /**
+   * Check whether Google Sheets is connected for this business.
+   */
+  static async isConfigured(businessId: string): Promise<boolean> {
+    const integration = await prisma.integration.findFirst({
+      where: { businessId, type: 'google_sheets', isActive: true },
+      select: { id: true },
+    });
+    return !!integration;
+  }
+
+  /**
+   * Append a single lead/contact row to the Google Sheet.
+   * Creates the header row if the sheet is empty.
+   * Non-fatal by design — callers should catch and log.
+   */
+  static async appendLeadRow(
+    businessId: string,
+    contact: {
+      id?: string;
+      name?: string;
+      phone?: string | null;
+      email?: string | null;
+      company?: string | null;
+      designation?: string | null;
+      source?: string | null;
+      tags?: string[];
+      dealValue?: number;
+      city?: string | null;
+      createdAt?: Date;
+      lastActivity?: Date | null;
+    },
+    options: { spreadsheetId?: string; sheetName?: string } = {}
+  ): Promise<{ spreadsheetId: string; spreadsheetUrl: string }> {
+    const { oauth2Client, spreadsheetId: configSpreadsheetId } =
+      await this.getGoogleClient(businessId);
+
+    const spreadsheetId = options.spreadsheetId || configSpreadsheetId;
+    if (!spreadsheetId) {
+      throw new Error('Spreadsheet ID not configured');
+    }
+
+    const sheetName = options.sheetName || 'Contacts';
+    const sheets = google.sheets({ version: 'v4', auth: oauth2Client });
+
+    // Ensure headers exist (empty sheet → write header row first)
+    const headerRange = `${sheetName}!A1:L1`;
+    let hasHeader = false;
+    try {
+      const meta = await sheets.spreadsheets.values.get({ spreadsheetId, range: headerRange });
+      hasHeader = !!(meta.data.values && meta.data.values[0] && meta.data.values[0].length > 0);
+    } catch {
+      hasHeader = false;
+    }
+
+    const headers = [
+      'ID',
+      'Name',
+      'Phone',
+      'Email',
+      'Company',
+      'Designation',
+      'Source',
+      'Tags',
+      'Deal Value',
+      'Created At',
+      'Last Activity',
+      'City',
+    ];
+
+    if (!hasHeader) {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId,
+        range: `${sheetName}!A1:L1`,
+        valueInputOption: 'USER_ENTERED',
+        requestBody: { values: [headers] },
+      });
+    }
+
+    const row = [
+      contact.id || '',
+      contact.name || '',
+      contact.phone || '',
+      contact.email || '',
+      contact.company || '',
+      contact.designation || '',
+      contact.source || '',
+      (contact.tags || []).join(', '),
+      contact.dealValue?.toString() || '0',
+      (contact.createdAt || new Date()).toISOString(),
+      contact.lastActivity?.toISOString() || '',
+      contact.city || '',
+    ];
+
+    await sheets.spreadsheets.values.append({
+      spreadsheetId,
+      range: `${sheetName}!A:L`,
+      valueInputOption: 'USER_ENTERED',
+      insertDataOption: 'INSERT_ROWS',
+      requestBody: { values: [row] },
+    });
+
+    return {
+      spreadsheetId,
+      spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${spreadsheetId}`,
+    };
+  }
+
+  /**
    * Sync contacts to Google Sheets
    * Uses distributed lock to prevent concurrent sync corruption
    */

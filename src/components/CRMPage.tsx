@@ -116,6 +116,18 @@ export default function CRMPage() {
     setTimeout(() => setToast(null), 3000);
   };
 
+  // Filter contacts by search text + hot/warm/cold temperature filter
+  const filteredContacts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return contacts.filter((c) => {
+      if (stageFilter !== 'all' && (c.leadScore || 'cold') !== stageFilter) return false;
+      if (!q) return true;
+      return [c.name, c.phone, c.email, c.company].some((v) =>
+        String(v || '').toLowerCase().includes(q)
+      );
+    });
+  }, [contacts, search, stageFilter]);
+
   const handleDealStageChange = async (dealId: string, newStage: string) => {
     try {
       await dealsAPI.updateStage(dealId, { stage: newStage });
@@ -347,7 +359,7 @@ export default function CRMPage() {
             </div>
 
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 ai-stagger">
-              {contacts.map((contact: Contact) => (
+              {filteredContacts.map((contact: Contact) => (
                 <div key={contact.id} className="rounded-xl bg-white/5 p-4 hover:bg-white/10 transition-colors cursor-pointer">
                   <div className="flex items-start gap-3">
                     <div className={`w-10 h-10 rounded-lg bg-gradient-to-br ${contact.gradient || 'from-indigo-500 to-purple-500'} flex items-center justify-center text-white text-[10px] font-bold flex-shrink-0`}>
@@ -360,14 +372,31 @@ export default function CRMPage() {
                         <SourceBadge source={contact.source || 'whatsapp'} campaignName={contact.metadata?.campaignId} size="sm" showCampaign={false}/>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 text-xs text-slate-400">
+                    <div className="flex flex-col items-end gap-1.5 text-xs text-slate-400">
                       <span>₹{(contact.dealValue || 0) / 1000}K</span>
-                      <span className="text-[9px] font-medium text-indigo-300">{contact.leadScore || 'cold'}/100</span>
+                      <span
+                        className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
+                          contact.leadScore === 'hot'
+                            ? 'bg-red-500/20 text-red-400'
+                            : contact.leadScore === 'warm'
+                              ? 'bg-amber-500/20 text-amber-400'
+                              : 'bg-blue-500/20 text-blue-400'
+                        }`}
+                      >
+                        {(contact.leadScore || 'cold').toUpperCase()}
+                      </span>
                     </div>
                   </div>
                 </div>
               ))}
             </div>
+
+            {contacts.length > 0 && filteredContacts.length === 0 && (
+              <div className="col-span-full py-8 text-center text-slate-500">
+                <p className="text-xl mb-2">No contacts match your filters</p>
+                <p className="text-slate-400">Try a different search or temperature filter.</p>
+              </div>
+            )}
 
             {contacts.length === 0 && (
               <div className="col-span-full py-8 text-center text-slate-500">

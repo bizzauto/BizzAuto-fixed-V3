@@ -27,6 +27,8 @@ export class SchedulerService {
   private static emailAutoSyncIntervalId: ReturnType<typeof setInterval> | null = null;
   private static emailAutoSyncInFlight = new Set<string>();
   private static lastEmailAutoSyncAt = 0;
+  private static followUpDispatchIntervalId: ReturnType<typeof setInterval> | null = null;
+  private static followUpDispatchInFlight = false;
   private static isRunning = false;
   private static lastRun = 0;
 
@@ -68,18 +70,30 @@ export class SchedulerService {
       });
     }, 60 * 1000); // 1 minute
 
+    // 4b. Start AI follow-up dispatcher (sends due pending AIFollowUp rows:
+    //     workflow wait-delay messages + lead follow-ups)
+    SchedulerService.followUpDispatchIntervalId = setInterval(() => {
+      void SchedulerService.runAIFollowUpDispatch().catch((err) => {
+        console.error('[AIFollowUp Dispatch] tick failed:', err?.message || err);
+      });
+    }, 60 * 1000); // 1 minute
+
     // 5. Run immediately on start
     await SchedulerService.runFollowUpCron();
     await SchedulerService.processDripQueue();
 
     SchedulerService.isRunning = true;
     console.log(
-      '[Scheduler] ✅ Auto-pilot engine running (follow-up: 5min, drip: 1min, email auto-sync: 1min check)'
+      '[Scheduler] ✅ Auto-pilot engine running (follow-up: 5min, drip: 1min, email auto-sync: 1min check, AI follow-up dispatch: 1min)'
     );
 
     // Kick off the first email auto-sync in the background so startup is not blocked.
     void SchedulerService.runEmailLeadAutoSync().catch((err) => {
       console.error('[IndiaMART AutoSync] initial run failed:', err?.message || err);
+    });
+    // Dispatch any follow-ups that became due while the process was down.
+    void SchedulerService.runAIFollowUpDispatch().catch((err) => {
+      console.error('[AIFollowUp Dispatch] initial run failed:', err?.message || err);
     });
   }
 
@@ -99,8 +113,111 @@ export class SchedulerService {
       clearInterval(SchedulerService.emailAutoSyncIntervalId);
       SchedulerService.emailAutoSyncIntervalId = null;
     }
+    if (SchedulerService.followUpDispatchIntervalId) {
+      clearInterval(SchedulerService.followUpDispatchIntervalId);
+      SchedulerService.followUpDispatchIntervalId = null;
+    }
     SchedulerService.isRunning = false;
     console.log('[Scheduler] 🛑 Auto-pilot engine stopped');
+  }
+
+  /**
+   * AI follow-up dispatcher: send every pending AIFollowUp whose scheduledAt
+   * is due. Covers:
+   *  - lead pipeline follow-ups (created by runLeadPipeline)
+   *  - workflow wait-delay messages (scheduled by workflow-execution)
+   *  - AI sales agent follow-ups (created via API)
+   * Runs every 1 minute.
+   */
+  static async runAIFollowUpDispatch(): Promise<{ sent: number; failed: number; errors: number }> {
+    const summary = { sent: 0, failed: 0, errors: 0 };
+    if (SchedulerService.followUpDispatchInFlight) return summary;
+    SchedulerService.followUpDispatchInFlight = true;
+
+    try {
+      const due = await prisma.aIFollowUp.findMany({
+        where: { status: 'pending', scheduledAt: { lte: new Date() } },
+        include: {
+          contact: { select: { id: true, name: true, phone: true, email: true } },
+          business: { select: { id: true, name: true } },
+        },
+        orderBy: { scheduledAt: 'asc' },
+        take: 25,
+      });
+
+      for (const followUp of due) {
+        // Claim first so a overlapping tick (or manual send) can't double-send
+        const claimed = await prisma.aIFollowUp.updateMany({
+          where: { id: followUp.id, status: 'pending' },
+          data: { status: 'sending' },
+        });
+        if (claimed.count === 0) continue;
+
+        const contact: any = followUp.contact;
+        let sendSuccess = false;
+        let sendError = '';
+
+        try {
+          if (!contact) {
+            sendError = 'Contact missing';
+          } else if (followUp.channel === 'email' && contact.email) {
+            const { EmailService } = await import('./email.service.js');
+            const result = await EmailService.sendEmail(
+              contact.email,
+              `Follow-up from ${followUp.business?.name || 'us'}`,
+              `<p>Hi ${contact.name || 'there'},</p><p>${followUp.message.replace(/\n/g, '<br/>')}</p>`,
+              undefined,
+              undefined,
+              followUp.businessId
+            );
+            sendSuccess = !!result.success;
+            if (!sendSuccess) sendError = result.error || 'Email send failed';
+          } else if (contact.phone) {
+            const { WhatsAppSendRouter } = await import('./whatsapp-send-router.service.js');
+            const result = await WhatsAppSendRouter.sendTextMessage(
+              followUp.businessId,
+              contact.phone,
+              followUp.message,
+              { messageId: followUp.id, contactId: contact.id }
+            );
+            sendSuccess = !!result.success;
+            if (!sendSuccess) sendError = result.error || 'WhatsApp send failed';
+          } else {
+            sendError = `No ${followUp.channel === 'email' ? 'email' : 'phone'} on contact`;
+          }
+        } catch (err: any) {
+          sendError = err?.message || 'Send failed';
+        }
+
+        await prisma.aIFollowUp.update({
+          where: { id: followUp.id },
+          data: {
+            status: sendSuccess ? 'sent' : 'failed',
+            sentAt: sendSuccess ? new Date() : null,
+            response: sendError || null,
+          },
+        });
+
+        if (sendSuccess) {
+          summary.sent++;
+          console.log(`[AIFollowUp Dispatch] Sent ${followUp.channel} follow-up to ${contact?.name || contact?.id}`);
+        } else {
+          summary.failed++;
+          console.error(`[AIFollowUp Dispatch] Failed (${followUp.id}): ${sendError}`);
+        }
+      }
+
+      if (summary.sent > 0 || summary.failed > 0) {
+        console.log(`[AIFollowUp Dispatch] done: sent=${summary.sent}, failed=${summary.failed}`);
+      }
+    } catch (error: any) {
+      summary.errors++;
+      console.error('[AIFollowUp Dispatch] query failed:', error?.message || error);
+    } finally {
+      SchedulerService.followUpDispatchInFlight = false;
+    }
+
+    return summary;
   }
 
   /**

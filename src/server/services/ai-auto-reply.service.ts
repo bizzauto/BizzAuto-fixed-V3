@@ -356,32 +356,72 @@ export async function handleLeadCapture(
   leadData: Record<string, any>
 ): Promise<void> {
   try {
-    // Trigger lead_created workflows
-    await triggerWorkflows(businessId, 'lead_created', {
-      contact: leadData,
-      contactId,
-      source,
-      ...leadData,
-    });
-
-    // Send welcome message if phone available and auto-reply is enabled
-    const [autopilot, business] = await Promise.all([
-      prisma.autopilotSettings.findFirst({ where: { businessId } }),
+    // Load the full contact + business so workflow nodes can interpolate
+    // {{contact.*}} and {{business.*}} correctly.
+    const [contact, business] = await Promise.all([
+      prisma.contact.findUnique({ where: { id: contactId } }),
       prisma.business.findUnique({
         where: { id: businessId },
-        select: { name: true, autoReplyEnabled: true },
+        select: { name: true, phone: true, autoReplyEnabled: true },
       }),
     ]);
-    if (autopilot?.welcomeMessage && leadData.phone && business?.autoReplyEnabled) {
-      const welcomeMsg = autopilot.welcomeMessage
-        .replace(/{{name}}/g, leadData.name || 'there')
-        .replace(/{{business}}/g, business.name || '');
 
-      const sent = await sendAutoReply(businessId, leadData.phone, welcomeMsg, contactId);
-      if (sent.success) {
-        console.log(`[LeadCapture] Welcome WhatsApp sent via ${sent.channel || 'unknown'} for ${source}`);
-      } else {
-        console.error(`[LeadCapture] Welcome WhatsApp failed for ${source}: ${sent.error || 'unknown error'}`);
+    const contactVars = contact
+      ? {
+          id: contact.id,
+          name: contact.name,
+          phone: contact.phone,
+          email: contact.email,
+          company: contact.company,
+          city: contact.city,
+          source: contact.source,
+          tags: contact.tags,
+          ...(contact.metadata as any),
+        }
+      : leadData;
+
+    // Trigger lead_created workflows
+    await triggerWorkflows(businessId, 'lead_created', {
+      ...leadData,
+      contact: contactVars,
+      contactId,
+      source,
+      business,
+    });
+
+    // Send welcome message if phone available and auto-reply is enabled.
+    // Skip when the pipeline already sent one, or when an active lead_created
+    // workflow owns the welcome message (prevents duplicate greetings).
+    const autopilot = await prisma.autopilotSettings.findFirst({ where: { businessId } });
+    if (
+      !leadData.__welcomeSent &&
+      autopilot?.welcomeMessage &&
+      leadData.phone &&
+      business?.autoReplyEnabled
+    ) {
+      const workflows = await prisma.workflow.findMany({
+        where: { businessId, triggerType: 'lead_created', isActive: true },
+        select: { nodes: true },
+      });
+      const workflowSendsWelcome = workflows.some((w: any) =>
+        Array.isArray(w.nodes) &&
+        w.nodes.some((n: any) => {
+          const t = n?.data?.nodeType || n?.type || n?.data?.type;
+          return t === 'send_whatsapp' || t === 'send_message';
+        })
+      );
+
+      if (!workflowSendsWelcome) {
+        const welcomeMsg = autopilot.welcomeMessage
+          .replace(/{{name}}/g, leadData.name || 'there')
+          .replace(/{{business}}/g, business.name || '');
+
+        const sent = await sendAutoReply(businessId, leadData.phone, welcomeMsg, contactId);
+        if (sent.success) {
+          console.log(`[LeadCapture] Welcome WhatsApp sent via ${sent.channel || 'unknown'} for ${source}`);
+        } else {
+          console.error(`[LeadCapture] Welcome WhatsApp failed for ${source}: ${sent.error || 'unknown error'}`);
+        }
       }
     }
   } catch (err: any) {
