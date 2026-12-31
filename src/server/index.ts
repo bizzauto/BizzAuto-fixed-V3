@@ -126,6 +126,7 @@ import { circuitBreaker } from './services/circuit-breaker.service.js';
 import { shutdownWebhookWorker } from './services/webhook-retry.service.js';
 import { shutdownAllWorkers } from './workers/index.js';
 import { startScheduledSendWorker, stopScheduledSendWorker } from './workers/scheduled-send.worker.js';
+import { startAutoPostScheduler } from './workers/gbp-auto-post.worker.js';
 import { SchedulerService } from './services/scheduler.service.js';
 import { startAuditPruneCron, stopAuditPruneCron } from './services/audit-prune.service.js';
 import adminInfrastructureRoutes from './routes/admin-infrastructure.js';
@@ -741,6 +742,9 @@ const httpServer = app.listen(Number(PORT), () => {
   SchedulerService.start().catch((err) => {
     console.error('[Scheduler] Failed to start auto-pilot engine:', err?.message || err);
   });
+  // Start GBP auto-post scheduler (checks every minute via BullMQ queue).
+  // Requires Redis — gracefully disabled if unavailable.
+  startAutoPostScheduler();
 });
 
 // Graceful shutdown helper
