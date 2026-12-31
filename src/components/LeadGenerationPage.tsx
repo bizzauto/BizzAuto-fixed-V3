@@ -178,18 +178,109 @@ export default function LeadGenerationPage(){
     catch{toast_('Failed to add lead. Please try again.','error');}
   };
 
+  const [bulkImportError, setBulkImportError] = useState<string | null>(null);
+  const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
+  const ALLOWED_EXTENSIONS = ['.csv', '.txt', '.xlsx', '.xls'];
+
   const handleBulkAdd=async()=>{
+    setBulkImportError(null);
     const textarea=document.getElementById('bulkLeads') as HTMLTextAreaElement;
-    if(!textarea||!textarea.value.trim()){toast_('Please paste leads data','error');return;}
-    const lines=textarea.value.trim().split('\n').filter(l=>l.trim());
-    let successCount=0;
-    for(const line of lines){
-      const parts=line.split(',').map(p=>p.trim());
-      if(parts.length<2)continue;
-      const[name,phone,email,source,product,city]=parts;
-      try{const token=localStorage.getItem('token'),bid=localStorage.getItem('businessId');await fetch(`${API}/leads/manual`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({businessId:bid,source:source||'manual',leadData:{name:name||'Unknown',phone:phone||'',email:email||undefined,product:product||undefined,city:city||undefined}})});successCount++;}catch{}
+    let lines = [];
+    // Use uploaded file if present, otherwise use textarea
+    const file = (document.getElementById('bulkLeadsFile') as HTMLInputElement | null)?.files?.[0];
+    if (file) {
+      // Client-side extension check
+      const fileExt = (file.name.match(/\.([^.]*)$/)?.[1] || '').toLowerCase();
+      if (!ALLOWED_EXTENSIONS.includes('.' + fileExt)) {
+        setBulkImportError(`Invalid file type: please upload .csv, .txt, .xlsx, or .xls files only`);
+        return;
+      }
+      // Client-side size check
+      if (file.size > MAX_FILE_SIZE) {
+        setBulkImportError(`File too large: ${(file.size / 1024 / 1024).toFixed(1)}MB (max 5MB)`);
+        return;
+      }
+      try {
+        const text = await file.text();
+        // If Excel file (.xlsx/.xls), try basic parsing or show guidance
+        if ('.xlsx'.includes(fileExt) || '.xls'.includes(fileExt)) {
+          // Basic: try splitting by common Excel delimiters, or show guidance
+          const nonEmptyLines = text.split('\n').filter(l => l.trim().length > 0);
+          if (nonEmptyLines.length === 0) {
+            setBulkImportError('Excel file appears empty — please ensure it has data and try saving as CSV');
+            return;
+          }
+          // Try to detect if first line looks like CSV or has too few commas
+          const firstLine = nonEmptyLines[0];
+          const commaCount = (firstLine.match(/,/g) || []).length;
+          if (commaCount < 2) {
+            setBulkImportError('Excel file detected — but no CSV-style commas found. Please export/save as CSV from Excel, or paste data manually');
+            return;
+          }
+          lines = nonEmptyLines;
+        } else {
+          // CSV / TXT file - normal processing
+          lines = text.split('\n').filter(l => l.trim());
+        }
+      } catch (e) {
+        setBulkImportError('Error reading file');
+        return;
+      }
+    } else if (textarea && textarea.value.trim()) {
+      lines = textarea.value.trim().split('\n').filter(l => l.trim());
+    } else {
+      toast_('Please paste leads data or upload a file', 'error');
+      return;
     }
-    if(successCount>0){toast_(`Added ${successCount} leads!`,'success');setShowBulkAdd(false);fetchLeads();}else toast_('No leads added','error');
+
+    let successCount = 0;
+    const errors: string[] = [];
+    for (const line of lines) {
+      const parts = line.split(',').map(p => p.trim());
+      if (parts.length < 2) {
+        errors.push(`Skipped malformed line: "${line}"`);
+        continue;
+      }
+      const [name, phone, email, source, product, city] = parts;
+      try {
+        const token = localStorage.getItem('token');
+        const bid = localStorage.getItem('businessId');
+        await fetch(`${API}/leads/manual`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            businessId: bid,
+            source: source || 'manual',
+            leadData: {
+              name: name || 'Unknown',
+              phone: phone || '',
+              email: email || undefined,
+              product: product || undefined,
+              city: city || undefined
+            }
+          })
+        });
+        successCount++;
+      } catch (e: any) {
+        errors.push(`Failed: ${e.message || 'Unknown error'}`);
+      }
+    }
+
+    if (successCount > 0) {
+      toast_(`Added ${successCount} leads!`, 'success');
+      setShowBulkAdd(false);
+      fetchLeads();
+    }
+    if (errors.length > 0) {
+      const errorMsg = errors.slice(0, 3).join('; ') + (errors.length > 3 ? ` + ${errors.length - 3} more` : '');
+      setBulkImportError(errorMsg);
+    }
+    if (successCount === 0 && errors.length > 0) {
+      toast_('No leads added - ' + errors[0], 'error');
+    }
   };
 
   const csvExport=()=>{const x=sel.size>0?leads.filter(l=>sel.has(l.id)):leads;const h=['Name','Phone','Email','Company','Location','Product','Supplier','Requirement','Source','Status','Deal Value','Created At'];const rows=x.map(l=>[l.name,l.phone,l.email||'',l.company||'',l.location||'',l.product||'',l.supplier||'',l.requirement||'',l.source,l.status,l.dealValue?.toString()||'',new Date(l.createdAt).toLocaleString()]);const csv=[h,...rows].map(r=>r.map(c=>`"${c}"`).join(',')).join('\n');const b=new Blob([csv],{type:'text/csv'}),u=window.URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=`leads_${new Date().toISOString().slice(0,10)}.csv`;a.click();window.URL.revokeObjectURL(u);toast_('Exported CSV!','success');};
@@ -231,7 +322,7 @@ export default function LeadGenerationPage(){
  const [syncResult, setSyncResult] = useState<any>(null);
  const [imSyncDays, setImSyncDays] = useState(7);
  const [imPlatform, setImPlatform] = useState('indiamart');
- const [imForm, setImForm] = useState({ imapHost: 'imap.gmail.com', imapPort: 993, email: '', password: '', useSSL: true, spreadsheetId: '', autoSync: true, syncInterval: 60 });
+ const [imForm, setImForm] = useState({ imapHost: 'imap.gmail.com', imapPort: 993, email: '', password: '', useSSL: true, allowInsecureTls: false, spreadsheetId: '', autoSync: true, syncInterval: 60 });
   const selc="px-3 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm";
   const btn="flex items-center gap-2 px-4 py-2 text-white rounded-lg transition-colors text-sm font-medium";
 
@@ -523,10 +614,38 @@ export default function LeadGenerationPage(){
           <p className="text-sm text-gray-600 dark:text-gray-400">
             Paste leads in CSV format. Each line should have: Name, Phone, Email, Source, Product, City
           </p>
+          <div className="mt-2">
+            <input
+              type="file"
+              id="bulkLeadsFile"
+              accept=".csv,.txt,.xlsx,.xls"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white font-mono text-sm file-upload-btn"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  const reader = new FileReader();
+                  reader.onload = (onloadEvent) => {
+                    const textarea = document.getElementById('bulkLeads') as HTMLTextAreaElement;
+                    if (textarea) {
+                      textarea.value = onloadEvent.target?.result as string;
+                    }
+                  };
+                  reader.readAsText(file);
+                }
+              }}
+              />
+            <label className="mt-1 text-sm text-blue-600 cursor-pointer select-none">
+              Upload CSV/TXT file
+            </label>
+          </div>
           <textarea
             id="bulkLeads"
             rows={10}
-            placeholder={`Rahul Sharma, 7972888023, rahul@gmail.com, indiamart, Hair Oil, Mumbai\nPriya Patel, 9876543211, priya@gmail.com, facebook_ads, Shampoo, Delhi\nAmit Kumar, 9876543212, , justdial, Face Cream, Bangalore`}
+            placeholder={`Example format (comma-separated per line):
+Rahul Sharma, 7972888023, rahul@gmail.com, indiamart, Hair Oil, Mumbai
+Priya Patel, 9876543211, priya@email.com, facebook_ads, Shampoo, Delhi
+Amit Kumar, 9876543212, amit@email.com, justdial, Face Cream, Bangalore
+Note: Fields are — Name, Mobile No., Email, Source (indiamart/facebook_ads/justdial/tradeindia), Product, City`}
             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white font-mono text-sm"
           />
           <div className="flex justify-end gap-3">
@@ -607,6 +726,11 @@ export default function LeadGenerationPage(){
  <div className="flex items-center gap-2">
  <input type="checkbox" checked={imForm.useSSL} onChange={e=>setImForm({...imForm,useSSL:e.target.checked})} className="w-4 h-4 rounded border-gray-300"/>
  <label className="text-sm text-gray-700 dark:text-gray-300">Use SSL/TLS (Recommended)</label>
+ </div>
+
+ <div className="flex items-center gap-2">
+ <input type="checkbox" checked={imForm.allowInsecureTls} onChange={e=>setImForm({...imForm,allowInsecureTls:e.target.checked})} className="w-4 h-4 rounded border-gray-300"/>
+ <label className="text-sm text-gray-700 dark:text-gray-300">Allow Insecure SSL / Skip Certificate Verification (Fixes connection issues for self-signed or custom mail servers)</label>
  </div>
 
  <div>
