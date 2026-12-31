@@ -96,23 +96,44 @@ export default function LeadGenerationPage(){
      const token = localStorage.getItem('token');
      const r = await fetch(`${API}/indiamart-email/config`, { headers: { Authorization: `Bearer ${token}` } });
      const d = await r.json();
-     if (d.success) { setImConfig(d.data); if (d.data?.spreadsheetId) setImForm(prev => ({ ...prev, spreadsheetId: d.data.spreadsheetId })); }
+     if (d.success) {
+       setImConfig(d.data);
+       if (d.data?.configured) {
+         setImForm(prev => ({
+           ...prev,
+           imapHost: d.data.imapHost || prev.imapHost,
+           imapPort: d.data.imapPort || prev.imapPort,
+           email: d.data.email || prev.email,
+           useSSL: d.data.useSSL !== false,
+           spreadsheetId: d.data.spreadsheetId || '',
+           autoSync: d.data.autoSync !== false,
+           syncInterval: d.data.syncInterval || 60,
+           syncDays: d.data.syncDays || 90,
+         }));
+         setImSyncDays(d.data.syncDays || 90);
+       }
+     }
    } catch (e) { console.error('Failed to fetch IM config:', e); }
  }, []);
 
- const syncIndiaMART = async () => {
+ const syncIndiaMART = async (daysOverride?: number) => {
+  const days = daysOverride || imSyncDays;
+  if (daysOverride) setImSyncDays(daysOverride);
   setImSyncing(true);
   try {
    const token = localStorage.getItem('token');
    const r = await fetch(`${API}/indiamart-email/sync`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ days: imSyncDays, platform: imPlatform })
+    body: JSON.stringify({ days, platform: imPlatform })
    });
    const d = await r.json();
    setSyncResult(d.data || d);
-   if (d.success) toast_(`Synced ${d.data?.newLeads || 0} new leads from ${imPlatform}!`, 'success');
-   else toast_(d.error || 'Sync failed', 'error');
+   if (d.success) {
+     toast_(`Synced ${d.data?.newLeads || 0} new leads from ${d.data?.processed || 0} ${imPlatform} emails!`, 'success');
+     fetchLeads();
+     fetchImConfig();
+   } else toast_(d.error || 'Sync failed', 'error');
   } catch { toast_('Sync failed', 'error'); }
   setImSyncing(false);
  };
@@ -168,7 +189,15 @@ export default function LeadGenerationPage(){
      const token = localStorage.getItem('token');
      const r = await fetch(`${API}/indiamart-email/setup`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(imForm) });
      const d = await r.json();
-     if (d.success) { toast_('IndiaMART email connected!', 'success'); setShowImSettings(false); fetchImConfig(); } else { toast_(d.error || 'Failed to save', 'error'); }
+     if (d.success) {
+       toast_(imForm.autoSync
+         ? `IndiaMART email connected! Auto-fetch ON — pehla sync (last ${imForm.syncDays} days) background me shuru.`
+         : 'IndiaMART email connected! Auto-sync OFF hai — Settings me ON kar sakte hain.', 'success');
+       setImSyncDays(imForm.syncDays);
+       setShowImSettings(false);
+       fetchImConfig();
+       setTimeout(() => fetchLeads(), 8000);
+     } else { toast_(d.error || 'Failed to save', 'error'); }
    } catch (e: any) { toast_(e.message || 'Failed to save config', 'error'); }
    setImTesting(false);
  };
@@ -321,9 +350,9 @@ export default function LeadGenerationPage(){
  const [imSyncing, setImSyncing] = useState(false);
  const [imTesting, setImTesting] = useState(false);
  const [syncResult, setSyncResult] = useState<any>(null);
- const [imSyncDays, setImSyncDays] = useState(7);
+ const [imSyncDays, setImSyncDays] = useState(90);
  const [imPlatform, setImPlatform] = useState('indiamart');
- const [imForm, setImForm] = useState({ imapHost: 'imap.gmail.com', imapPort: 993, email: '', password: '', useSSL: true, allowInsecureTls: false, spreadsheetId: '', autoSync: true, syncInterval: 60 });
+ const [imForm, setImForm] = useState({ imapHost: 'imap.gmail.com', imapPort: 993, email: '', password: '', useSSL: true, allowInsecureTls: false, spreadsheetId: '', autoSync: true, syncInterval: 60, syncDays: 90 });
   const selc="px-3 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm";
   const btn="flex items-center gap-2 px-4 py-2 text-white rounded-lg transition-colors text-sm font-medium";
 
@@ -368,7 +397,7 @@ export default function LeadGenerationPage(){
     {imConfig?.configured&&(
      <div className="flex items-center gap-2">
       <select
-       value={imSyncDays || 7}
+       value={imSyncDays || 90}
        onChange={e => setImSyncDays(Number(e.target.value))}
        className="px-2 py-1.5 bg-white/20 text-white text-sm rounded-lg border border-white/30 focus:outline-none"
       >
@@ -377,7 +406,7 @@ export default function LeadGenerationPage(){
        <option value={14}>Last 14 days</option>
        <option value={30}>Last 30 days</option>
        <option value={60}>Last 60 days</option>
-       <option value={90}>Last 90 days</option>
+       <option value={90}>Last 90 days (old leads)</option>
       </select>
       <select
        value={imPlatform || 'indiamart'}
@@ -388,7 +417,7 @@ export default function LeadGenerationPage(){
        <option value="justdial">JustDial</option>
        <option value="tradeindia">TradeIndia</option>
       </select>
-       <button onClick={syncIndiaMART} disabled={imSyncing} className="flex items-center gap-2 px-4 py-2 bg-white text-orange-600 rounded-lg hover:bg-orange-50 text-sm font-medium">
+       <button onClick={() => syncIndiaMART()} disabled={imSyncing} className="flex items-center gap-2 px-4 py-2 bg-white text-orange-600 rounded-lg hover:bg-orange-50 text-sm font-medium">
         <RefreshCw size={16} className={imSyncing?'animate-spin':''}/> {imSyncing?'Syncing...':'Sync'}
        </button>
        <button onClick={debugEmails} disabled={imSyncing} className="flex items-center gap-2 px-3 py-2 bg-white/30 text-white rounded-lg hover:bg-white/40 text-sm font-medium">
@@ -401,6 +430,21 @@ export default function LeadGenerationPage(){
     </button>
    </div>
   </div>
+  {imConfig?.configured&&(
+   <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-white/80">
+    <span className={`px-2 py-0.5 rounded-full font-medium ${imConfig.autoSync!==false?'bg-green-400/30 text-green-50':'bg-white/20 text-white/80'}`}>
+     {imConfig.autoSync!==false?`Auto-fetch ON · every ${imConfig.syncInterval||60} min`:'Auto-fetch OFF'}
+    </span>
+    <span className={`px-2 py-0.5 rounded-full font-medium ${imConfig.lastSyncStatus==='error'?'bg-red-400/30 text-red-50':'bg-white/20'}`}>
+     {imConfig.lastSyncAt?`Last sync: ${new Date(imConfig.lastSyncAt).toLocaleString()}`:'Pehla sync pending'}
+     {imConfig.lastSyncLeads!=null?` · ${imConfig.lastSyncLeads} new leads`:''}
+    </span>
+    <span className="px-2 py-0.5 rounded-full bg-white/20">History: {imConfig.syncDays||90} days</span>
+    {imConfig.lastSyncStatus==='error'&&imConfig.lastSyncError&&(
+     <span className="text-red-100 truncate max-w-full" title={imConfig.lastSyncError}>Error: {String(imConfig.lastSyncError).slice(0,120)}</span>
+    )}
+   </div>
+  )}
   {syncResult&&<div className="mt-3 grid grid-cols-3 gap-3">
    <div className="bg-white/10 rounded-lg p-3 text-center"><p className="text-white text-xl font-bold">{syncResult.processed||0}</p><p className="text-white/70 text-xs">Emails</p></div>
    <div className="bg-white/10 rounded-lg p-3 text-center"><p className="text-white text-xl font-bold">{syncResult.newLeads||0}</p><p className="text-white/70 text-xs">New Leads</p></div>
@@ -741,7 +785,25 @@ Note: Fields are — Name, Mobile No., Email, Source (indiamart/facebook_ads/jus
 
  <div className="flex items-center gap-2">
  <input type="checkbox" checked={imForm.autoSync} onChange={e=>setImForm({...imForm,autoSync:e.target.checked})} className="w-4 h-4 rounded border-gray-300"/>
- <label className="text-sm text-gray-700 dark:text-gray-300">Enable Auto-sync</label>
+ <label className="text-sm text-gray-700 dark:text-gray-300">Enable Auto-sync (leads background me apne aap fetch hote rahenge)</label>
+ </div>
+
+ <div className="grid grid-cols-2 gap-4">
+ <div>
+ <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Auto-sync every (minutes)</label>
+ <input type="number" min={5} max={1440} value={imForm.syncInterval} onChange={e=>setImForm({...imForm,syncInterval:Math.max(5,Math.min(1440,parseInt(e.target.value)||60))})} className={inp} placeholder="60"/>
+ <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Minimum 5 minutes. Default 60.</p>
+ </div>
+ <div>
+ <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Old leads history (days)</label>
+ <select value={imForm.syncDays} onChange={e=>setImForm({...imForm,syncDays:parseInt(e.target.value)||90})} className={inp}>
+ <option value={7}>Last 7 days</option>
+ <option value={30}>Last 30 days</option>
+ <option value={60}>Last 60 days</option>
+ <option value={90}>Last 90 days (purane leads)</option>
+ </select>
+ <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Pehle auto-sync me itne dino ke purane leads bhi fetch honge.</p>
+ </div>
  </div>
 
  <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-3">

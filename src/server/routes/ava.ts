@@ -2,8 +2,28 @@ import { Router, Request, Response } from 'express';
 import { authenticate } from '../middleware/auth.js';
 import { avaIntelligence } from '../services/ava-intelligence.service.js';
 import { AIService } from '../services/ai.service.js';
+import {
+  completeWithUserKey,
+  hasActiveProviderKey,
+} from '../services/ai-provider.service.js';
 
 const router = Router();
+
+/**
+ * True only when a real platform key is configured (placeholders ignored).
+ * Mirrors the check used by getAiConnectionStatus so AVA does not waste a
+ * round trip on placeholder env values.
+ */
+function hasPlatformAiKey(): boolean {
+  const isReal = (raw: string | undefined) => {
+    const v = (raw || '').trim();
+    if (!v) return false;
+    if (/^your[-_]/i.test(v)) return false;
+    if (/placeholder|example|changeme|xxx+/i.test(v)) return false;
+    return true;
+  };
+  return isReal(process.env.NVIDIA_NIM_API_KEY) || isReal(process.env.OPENROUTER_API_KEY);
+}
 
 // ==================== AVA EXECUTIVE ASSISTANT API ====================
 // All routes are FREE - uses Nvidia NIM + OpenRouter free models
@@ -116,72 +136,79 @@ RULES:
       { role: 'user', content: text }
     ];
 
-    // Call AI - try Nvidia NIM first (FREE), fallback to OpenRouter (FREE)
+    // Call AI — saved BYOK key first, then valid platform fallback.
+    // Never silently hide a broken saved key: the user is told to update it.
     let responseText = '';
-    
+    let modelUsed = 'ava-executive';
+    let savedKeyError: string | null = null;
+
     try {
-      // Try Nvidia NIM (FREE)
-      const nvidiaResponse = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${process.env.NVIDIA_NIM_API_KEY || process.env.VITE_NVIDIA_NIM_API_KEY}`
-        },
-        body: JSON.stringify({
-          model: 'meta/llama-3.3-70b-instruct',
-          messages,
-          max_tokens: 500,
-          temperature: 0.7,
-          top_p: 0.9
-        })
-      });
-
-      if (nvidiaResponse.ok) {
-        const data = await nvidiaResponse.json() as any;
-        responseText = data.choices[0]?.message?.content || '';
-      }
-    } catch (e) {
-      console.log('Nvidia NIM failed, trying OpenRouter');
-    }
-
-    // Fallback to OpenRouter (FREE)
-    if (!responseText) {
-      try {
-        const openrouterResponse = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${process.env.OPENROUTER_API_KEY}`,
-            'HTTP-Referer': 'https://bizzauto.com',
-            'X-Title': 'BizzAuto Ava Assistant'
-          },
-          body: JSON.stringify({
-            model: 'google/gemma-2-9b-it:free',
-            messages,
-            max_tokens: 500,
-            temperature: 0.7
-          })
-        });
-
-        if (openrouterResponse.ok) {
-          const data = await openrouterResponse.json() as any;
-          responseText = data.choices[0]?.message?.content || '';
+      if (await hasActiveProviderKey(businessId)) {
+        try {
+          responseText = await completeWithUserKey(businessId, messages, {
+            maxTokens: 500,
+            temperature: 0.7,
+          });
+          modelUsed = 'byok';
+        } catch (err: any) {
+          if (err?.message === 'NO_USER_KEY') {
+            // Key was removed between the check and the call — allow platform fallback.
+            savedKeyError = null;
+          } else {
+            savedKeyError = err?.message || 'Your saved key failed; update it in Settings';
+            console.warn('[Ava] Saved AI key failed:', savedKeyError);
+          }
         }
-      } catch (e) {
-        console.log('OpenRouter also failed');
+      }
+    } catch (err: any) {
+      console.warn('[Ava] Failed to check saved AI key:', err?.message || err);
+    }
+
+    if (!responseText && savedKeyError) {
+      return res.status(200).json({
+        success: false,
+        code: 'BYOK_FAILED',
+        error: 'Your saved API key failed. Please update it in Settings → AI Providers.',
+        data: {
+          text: 'Your saved API key failed. Please update it in Settings → AI Providers.',
+          model: modelUsed,
+          timestamp: new Date().toISOString(),
+        },
+      });
+    }
+
+    // Platform fallback — only when a real platform key exists.
+    if (!responseText && hasPlatformAiKey()) {
+      try {
+        responseText = await AIService.generateText(
+          messages.map((m) => `${String(m.role).toUpperCase()}:\n${m.content}`).join('\n\n'),
+          { maxTokens: 500, temperature: 0.7 }
+        );
+        modelUsed = 'platform';
+      } catch (err: any) {
+        console.warn('[Ava] Platform AI fallback failed:', err?.message || err);
       }
     }
 
-    // Final fallback
+    // No working AI provider — clear, actionable message instead of a fake apology.
     if (!responseText) {
-      responseText = 'I apologize, but I\'m experiencing a temporary connectivity issue. Please try again in a moment. In the meantime, you can check your dashboard for the latest business metrics.';
+      return res.status(200).json({
+        success: false,
+        code: 'AI_NOT_CONFIGURED',
+        error: 'AI is not configured. Add your API key in Settings → AI Providers to activate Ava.',
+        data: {
+          text: 'AI is not configured. Add your API key in Settings → AI Providers to activate Ava.',
+          model: modelUsed,
+          timestamp: new Date().toISOString(),
+        },
+      });
     }
 
     res.json({
       success: true,
       data: {
         text: responseText,
-        model: 'ava-executive',
+        model: modelUsed,
         timestamp: new Date().toISOString()
       }
     });

@@ -77,6 +77,7 @@ const AvaExecutiveAssistant: React.FC = () => {
   const [showBriefing, setShowBriefing] = useState(false);
   const [isLoadingBriefing, setIsLoadingBriefing] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [aiStatus, setAiStatus] = useState<any>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const inputTextRef = useRef<string>('');
@@ -122,6 +123,17 @@ const AvaExecutiveAssistant: React.FC = () => {
     if (isOpen && inputRef.current) {
       inputRef.current.focus();
     }
+  }, [isOpen]);
+
+  // Check which AI key (saved BYOK / platform / none) powers Ava
+  useEffect(() => {
+    if (!isOpen) return;
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    fetch('/api/ai/status', { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => r.json())
+      .then(d => { if (d.success) setAiStatus(d.data); })
+      .catch(() => {});
   }, [isOpen]);
 
   const scrollToBottom = () => {
@@ -375,7 +387,7 @@ const AvaExecutiveAssistant: React.FC = () => {
           'ml-IN': 'ക്ഷമിക്കണം, എന്തോ പ്രശ്നം സംഭവിച്ചു. ദയവായി വീണ്ടും ശ്രമിക്കുക.',
           'pa-IN': 'ਮਾਫ਼ ਕਰਨਾ, ਕੁਝ ਸਮੱਸਿਆ ਆਈ। ਕਿਰਪਾ ਕਰਕੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।'
         };
-        addMessage(errorMessages[selectedLang] || errorMessages['en-IN'], false);
+        addMessage(data.error || errorMessages[selectedLang] || errorMessages['en-IN'], false);
       }
     } catch (error) {
       const connectivityMessages: Record<string, string> = {
@@ -660,6 +672,19 @@ const AvaExecutiveAssistant: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {/* AI key status banner */}
+          {aiStatus && !aiStatus.connected && (
+            <div className="bg-amber-50 dark:bg-amber-900/30 border-b border-amber-200 dark:border-amber-800 px-3 py-2 flex items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-200">
+              <span>AI key not configured — add your API key to activate Ava.</span>
+              <button
+                onClick={() => { setIsOpen(false); navigate('/settings'); }}
+                className="px-2 py-1 bg-amber-600 text-white rounded font-medium hover:bg-amber-700 shrink-0"
+              >
+                Add Key
+              </button>
+            </div>
+          )}
 
           {/* Briefing Panel */}
           {showBriefing && briefing && (

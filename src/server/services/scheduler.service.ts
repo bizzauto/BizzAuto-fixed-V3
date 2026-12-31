@@ -3,6 +3,13 @@ import { FollowUpEngineService } from './followup-engine.service.js';
 import { outreachQueue } from '../workers/outreach.worker.js';
 import { startAutoPostScheduler } from '../workers/gbp-auto-post.worker.js';
 import { createRedisConnection } from '../utils/redis-connection.js';
+import {
+  EMAIL_INTEGRATION_TYPES,
+  parseSyncDays,
+  parseSyncInterval,
+  platformFromIntegrationType,
+  syncEmailIntegration,
+} from './email-lead-sync.service.js';
 
 /**
  * Scheduler Service
@@ -10,12 +17,16 @@ import { createRedisConnection } from '../utils/redis-connection.js';
  * - Follow-up scheduling & processing (outreach campaigns)
  * - Drip campaign queue processing
  * - GBP auto-post checks
+ * - Email lead auto-sync (IndiaMART / JustDial / TradeIndia IMAP)
  *
  * This replaces manual API buttons with true automatic execution.
  */
 export class SchedulerService {
   private static intervalId: ReturnType<typeof setInterval> | null = null;
   private static dripIntervalId: ReturnType<typeof setInterval> | null = null;
+  private static emailAutoSyncIntervalId: ReturnType<typeof setInterval> | null = null;
+  private static emailAutoSyncInFlight = new Set<string>();
+  private static lastEmailAutoSyncAt = 0;
   private static isRunning = false;
   private static lastRun = 0;
 
@@ -49,12 +60,27 @@ export class SchedulerService {
       await SchedulerService.processDripQueue();
     }, 60 * 1000); // 1 minute
 
-    // 4. Run immediately on start
+    // 4. Start email lead auto-sync checker (checks every 1 minute, each
+    //    integration runs only when its own syncInterval is due)
+    SchedulerService.emailAutoSyncIntervalId = setInterval(() => {
+      void SchedulerService.runEmailLeadAutoSync().catch((err) => {
+        console.error('[IndiaMART AutoSync] tick failed:', err?.message || err);
+      });
+    }, 60 * 1000); // 1 minute
+
+    // 5. Run immediately on start
     await SchedulerService.runFollowUpCron();
     await SchedulerService.processDripQueue();
 
     SchedulerService.isRunning = true;
-    console.log('[Scheduler] ✅ Auto-pilot engine running (follow-up: 5min, drip: 1min)');
+    console.log(
+      '[Scheduler] ✅ Auto-pilot engine running (follow-up: 5min, drip: 1min, email auto-sync: 1min check)'
+    );
+
+    // Kick off the first email auto-sync in the background so startup is not blocked.
+    void SchedulerService.runEmailLeadAutoSync().catch((err) => {
+      console.error('[IndiaMART AutoSync] initial run failed:', err?.message || err);
+    });
   }
 
   /**
@@ -68,6 +94,10 @@ export class SchedulerService {
     if (SchedulerService.dripIntervalId) {
       clearInterval(SchedulerService.dripIntervalId);
       SchedulerService.dripIntervalId = null;
+    }
+    if (SchedulerService.emailAutoSyncIntervalId) {
+      clearInterval(SchedulerService.emailAutoSyncIntervalId);
+      SchedulerService.emailAutoSyncIntervalId = null;
     }
     SchedulerService.isRunning = false;
     console.log('[Scheduler] 🛑 Auto-pilot engine stopped');
@@ -200,10 +230,136 @@ export class SchedulerService {
   }
 
   /**
+   * Email lead auto-sync: fetch new leads for every active email integration
+   * whose auto-sync is enabled and whose interval is due.
+   *
+   * First run (no lastSyncAt yet) pulls the configured history window
+   * (config.syncDays, default 90 days) so old leads are backfilled too.
+   * Later runs are incremental from lastSyncAt (with a 1 hour overlap to
+   * avoid missing emails arriving around the previous sync boundary).
+   *
+   * @param onlyIntegrationId optionally run a single integration immediately
+   */
+  static async runEmailLeadAutoSync(onlyIntegrationId?: string): Promise<{
+    synced: number;
+    skipped: number;
+    leads: number;
+    errors: number;
+  }> {
+    const summary = { synced: 0, skipped: 0, leads: 0, errors: 0 };
+
+    try {
+      const integrations = await prisma.integration.findMany({
+        where: {
+          isActive: true,
+          ...(onlyIntegrationId ? { id: onlyIntegrationId } : {}),
+          type: { in: [...EMAIL_INTEGRATION_TYPES] },
+        },
+      });
+
+      const now = Date.now();
+
+      for (const integration of integrations) {
+        const config = (integration.config || {}) as any;
+
+        // Auto-sync is globally on unless explicitly disabled in settings.
+        if (config.autoSync === false) {
+          summary.skipped++;
+          continue;
+        }
+        if (!config.email || !config.password) {
+          summary.skipped++;
+          continue;
+        }
+        if (SchedulerService.emailAutoSyncInFlight.has(integration.id)) {
+          summary.skipped++;
+          continue;
+        }
+
+        const intervalMs = parseSyncInterval(config.syncInterval, 60) * 60 * 1000;
+        const lastSyncMs = config.lastSyncAt ? new Date(config.lastSyncAt).getTime() : 0;
+
+        // Scheduled ticks respect per-integration syncInterval; an explicit kick
+        // (onlyIntegrationId) runs immediately.
+        if (!onlyIntegrationId && lastSyncMs && now - lastSyncMs < intervalMs) {
+          summary.skipped++;
+          continue;
+        }
+
+        SchedulerService.emailAutoSyncInFlight.add(integration.id);
+        const platform = platformFromIntegrationType(integration.type);
+        const historyDays = parseSyncDays(config.syncDays, 90);
+        const sinceDate = lastSyncMs
+          ? new Date(lastSyncMs - 60 * 60 * 1000) // 1 hour overlap
+          : new Date(now - historyDays * 24 * 60 * 60 * 1000);
+
+        try {
+          const result = await syncEmailIntegration({
+            integration,
+            platform,
+            since: sinceDate,
+            mode: lastSyncMs ? 'auto' : 'auto-backfill',
+          });
+          summary.synced++;
+          summary.leads += result.newLeads;
+          console.log(
+            `[IndiaMART AutoSync] ${platform} business=${integration.businessId}: processed=${result.processed}, newLeads=${result.newLeads}, skipped=${result.skipped}` +
+              (result.errors.length ? `, errors=${result.errors.length}` : '')
+          );
+        } catch (error: any) {
+          summary.errors++;
+          console.error(
+            `[IndiaMART AutoSync] ${platform} business=${integration.businessId} failed:`,
+            error?.message || error
+          );
+        } finally {
+          SchedulerService.emailAutoSyncInFlight.delete(integration.id);
+        }
+      }
+
+      SchedulerService.lastEmailAutoSyncAt = Date.now();
+      if (!onlyIntegrationId && integrations.length === 0) {
+        // Quiet by design — nothing connected yet.
+      }
+    } catch (error: any) {
+      summary.errors++;
+      console.error('[IndiaMART AutoSync] scheduler query failed:', error?.message || error);
+    }
+
+    return summary;
+  }
+
+  /**
+   * Immediately run auto-sync for one integration in the background (used
+   * right after a user saves email settings so the first fetch starts fast).
+   */
+  static kickEmailAutoSync(integrationId: string): void {
+    void SchedulerService.runEmailLeadAutoSync(integrationId).catch((err) => {
+      console.error('[IndiaMART AutoSync] kick failed:', err?.message || err);
+    });
+  }
+
+  /**
+   * Manual trigger for email auto-sync (useful for testing)
+   */
+  static async triggerEmailAutoSync(integrationId?: string): Promise<{
+    synced: number;
+    skipped: number;
+    leads: number;
+    errors: number;
+  }> {
+    return SchedulerService.runEmailLeadAutoSync(integrationId);
+  }
+
+  /**
    * Get scheduler status for monitoring
    */
-  static getStatus(): { running: boolean; lastRun: number } {
-    return { running: SchedulerService.isRunning, lastRun: SchedulerService.lastRun };
+  static getStatus(): { running: boolean; lastRun: number; lastEmailAutoSyncAt: number } {
+    return {
+      running: SchedulerService.isRunning,
+      lastRun: SchedulerService.lastRun,
+      lastEmailAutoSyncAt: SchedulerService.lastEmailAutoSyncAt,
+    };
   }
 
   /**

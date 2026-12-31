@@ -6,6 +6,12 @@ import { IndiaMARTEmailService } from '../services/indiamart-email.service.js';
 import { EmailLeadService, Platform } from '../services/email-lead.service.js';
 import { LeadCaptureService } from '../services/lead-capture.service.js';
 import { GmailIMAPService } from '../services/gmail-imap.service.js';
+import {
+  parseSyncDays,
+  parseSyncInterval,
+  syncEmailIntegration,
+} from '../services/email-lead-sync.service.js';
+import { SchedulerService } from '../services/scheduler.service.js';
 import { encrypt, decrypt } from '../utils/auth.js';
 import { simpleParser } from 'mailparser';
 
@@ -153,8 +159,9 @@ router.post('/setup', authenticate, async (req: any, res: Response) => {
       useSSL = true,
       allowInsecureTls = false,
       spreadsheetId,
-      autoSync = false,
+      autoSync = true,
       syncInterval = 60, // minutes
+      syncDays = 90, // history window for first / manual backfill sync
     } = req.body;
 
     if (!imapHost || !email || !password) {
@@ -163,6 +170,10 @@ router.post('/setup', authenticate, async (req: any, res: Response) => {
         error: 'IMAP host, email, and password are required',
       });
     }
+
+    const normalizedAutoSync = autoSync !== false && autoSync !== 'false';
+    const normalizedSyncInterval = parseSyncInterval(syncInterval, 60);
+    const normalizedSyncDays = parseSyncDays(syncDays, 90);
 
     // Clean password - remove spaces (Gmail App Passwords have spaces)
     const cleanPassword = password.replace(/\s/g, '');
@@ -195,9 +206,15 @@ router.post('/setup', authenticate, async (req: any, res: Response) => {
       useSSL,
       allowInsecureTls: testResult.allowInsecureTlsUsed || allowInsecureTls || false,
       spreadsheetId,
-      autoSync,
-      syncInterval,
+      autoSync: normalizedAutoSync,
+      syncInterval: normalizedSyncInterval,
+      syncDays: normalizedSyncDays,
       lastSyncAt: null,
+      lastSyncStatus: null,
+      lastSyncError: null,
+      lastSyncLeads: null,
+      lastSyncProcessed: null,
+      lastSyncMode: null,
     };
 
     // Remove old integration first, then create new one
@@ -223,10 +240,17 @@ router.post('/setup', authenticate, async (req: any, res: Response) => {
         email,
         imapHost,
         imapPort: imapPort || 993,
-        autoSync,
-        syncInterval,
+        autoSync: normalizedAutoSync,
+        syncInterval: normalizedSyncInterval,
+        syncDays: normalizedSyncDays,
       },
     });
+
+    // Start the first lead fetch right away in the background (do not block
+    // the response — a 90-day history import can take a while).
+    if (normalizedAutoSync) {
+      setImmediate(() => SchedulerService.kickEmailAutoSync(integration.id));
+    }
   } catch (error: any) {
     console.error('IndiaMART setup error:', error);
     res.status(500).json({ success: false, error: error.message });
@@ -268,9 +292,15 @@ router.get('/config', authenticate, async (req: any, res: Response) => {
         imapPort: config.imapPort,
         useSSL: config.useSSL,
         spreadsheetId: config.spreadsheetId,
-        autoSync: config.autoSync || false,
-        syncInterval: config.syncInterval || 60,
+        autoSync: config.autoSync !== false,
+        syncInterval: parseSyncInterval(config.syncInterval, 60),
+        syncDays: parseSyncDays(config.syncDays, 90),
         lastSyncAt: config.lastSyncAt,
+        lastSyncStatus: config.lastSyncStatus || null,
+        lastSyncError: config.lastSyncError || null,
+        lastSyncLeads: config.lastSyncLeads ?? null,
+        lastSyncProcessed: config.lastSyncProcessed ?? null,
+        lastSyncMode: config.lastSyncMode || null,
         isActive: integration.isActive,
       },
     });
@@ -657,56 +687,12 @@ router.post('/sync', authenticate, async (req: any, res: Response) => {
       });
     }
 
-    const config = activeIntegration.config as any;
-    const emailConfig = {
-      imapHost: config.imapHost,
-      imapPort: config.imapPort,
-      email: config.email,
-      password: decrypt(config.password),
-      useSSL: config.useSSL,
-    };
-
-    let sinceDate: Date;
-    if (since) {
-      sinceDate = new Date(since);
-    } else {
-      sinceDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-    }
-
-    console.log(`[EmailLead] Sync: platform=${platform}, since=${sinceDate.toISOString()}`);
-
-    const result = await EmailLeadService.processEmails(
-      businessId,
-      emailConfig,
-      platform as Platform,
-      {
-        since: sinceDate,
-        saveToSheet: !!config.spreadsheetId,
-        spreadsheetId: config.spreadsheetId,
-      }
-    );
-
-    // Update last sync time
-    await prisma.integration.update({
-      where: { id: activeIntegration.id },
-      data: {
-        config: {
-          ...config,
-          lastSyncAt: new Date().toISOString(),
-        } as any,
-      },
-    });
-
-    // Create activity
-    await prisma.activity.create({
-      data: {
-        businessId,
-        type: 'indiamart_sync',
-        title: 'IndiaMART Email Sync',
-        content: `Processed ${result.processed} emails, captured ${result.newLeads} new leads`,
-        metadata: result,
-        createdBy: 'system',
-      },
+    const result = await syncEmailIntegration({
+      integration: activeIntegration,
+      platform: platform as Platform,
+      days: parseSyncDays(days, parseSyncDays((activeIntegration.config as any).syncDays, 30)),
+      since: since || undefined,
+      mode: 'manual',
     });
 
     res.json({

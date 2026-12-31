@@ -264,10 +264,14 @@ export class EmailLeadService {
    * Get email search domains for platform
    */
   static getSearchDomains(platform: Platform): string[] {
+    // A single base domain per platform is enough: IMAP FROM matching is a
+    // substring match, so "indiamart.com" also matches leadz@, noreply@,
+    // buyershelp@ and every other sender on that domain. Keeping the search
+    // query simple also makes 90-day history scans fast and reliable.
     const domains: Record<Platform, string[]> = {
-      indiamart: ['indiamart.com', 'leadz@indiamart.com', 'noreply@indiamart.com', 'enquiry@indiamart.com', 'buyershelp+enq@indiamart.com', 'buyershelp@indiamart.com', 'buyershelpdesk@indiamart.com', 'buyleads@indiamart.com'],
-      justdial: ['justdial.com', 'noreply@justdial.com', 'leads@justdial.com', 'enquiry@justdial.com'],
-      tradeindia: ['tradeindia.com', 'noreply@tradeindia.com', 'leads@tradeindia.com', 'enquiry@tradeindia.com'],
+      indiamart: ['indiamart.com'],
+      justdial: ['justdial.com'],
+      tradeindia: ['tradeindia.com'],
     };
     return domains[platform];
   }
@@ -527,13 +531,16 @@ export class EmailLeadService {
                       if (phone || email) {
                         result.processed++;
 
-                        // Check duplicate
-                        const existing = phone
+                        // Check duplicate (by phone or email across the business so
+                        // repeated auto-syncs never create duplicate contacts)
+                        const duplicateFilters: any[] = [];
+                        if (phone) duplicateFilters.push({ phone });
+                        if (email) duplicateFilters.push({ email });
+                        const existing = duplicateFilters.length
                           ? await prisma.contact.findFirst({
-                              where: { 
-                                businessId, 
-                                phone,
-                                source: platform,
+                              where: {
+                                businessId,
+                                OR: duplicateFilters,
                               },
                             })
                           : null;
