@@ -1,6 +1,7 @@
 import { simpleParser, EmailAddress } from 'mailparser';
 import { prisma } from '../db.js';
 import { LeadCaptureService } from './lead-capture.service.js';
+import { imapTlsOptions } from '../utils/tls.js';
 
 /**
  * IndiaMART Email Integration Service
@@ -155,7 +156,7 @@ export class IndiaMARTEmailService {
       host: config.imapHost,
       port: config.imapPort,
       tls: config.useSSL,
-      tlsOptions: { rejectUnauthorized: false },
+      tlsOptions: imapTlsOptions(config.imapHost, false),
     });
 
     return new Promise((resolve, reject) => {
@@ -349,7 +350,7 @@ export class IndiaMARTEmailService {
         host: emailConfig.imapHost,
         port: emailConfig.imapPort,
         tls: emailConfig.useSSL,
-        tlsOptions: { rejectUnauthorized: false },
+        tlsOptions: imapTlsOptions(emailConfig.imapHost, false),
         connTimeout: 30000,
         authTimeout: 15000,
       });

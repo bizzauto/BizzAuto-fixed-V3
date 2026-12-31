@@ -11,7 +11,7 @@ declare module 'imap' {
     host: string;
     port: number;
     tls: boolean;
-    tlsOptions?: { rejectUnauthorized: boolean };
+    tlsOptions?: { rejectUnauthorized?: boolean; servername?: string };
   }
   class Imap extends EventEmitter {
     constructor(options: ImapOptions);

@@ -1,6 +1,7 @@
 import { simpleParser } from 'mailparser';
 import { prisma } from '../db.js';
 import { LeadCaptureService } from './lead-capture.service.js';
+import { imapTlsOptions } from '../utils/tls.js';
 
 export type Platform = 'indiamart' | 'justdial' | 'tradeindia';
 
@@ -380,7 +381,7 @@ export class EmailLeadService {
         host: emailConfig.imapHost,
         port: emailConfig.imapPort,
         tls: emailConfig.useSSL,
-        tlsOptions: { rejectUnauthorized: false },
+        tlsOptions: imapTlsOptions(emailConfig.imapHost, false),
         connTimeout: 30000,
         authTimeout: 15000,
       });
@@ -661,7 +662,7 @@ export class EmailLeadService {
       host: emailConfig.imapHost,
       port: emailConfig.imapPort,
       tls: emailConfig.useSSL,
-      tlsOptions: { rejectUnauthorized: false },
+      tlsOptions: imapTlsOptions(emailConfig.imapHost, false),
       connTimeout: 15000,
       authTimeout: 10000,
     });

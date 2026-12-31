@@ -1,4 +1,4 @@
-import { tlsOptions } from '../utils/tls.js';
+import { imapTlsOptions } from '../utils/tls.js';
 import { Router, Response } from 'express';
 import { prisma } from '../db.js';
 import { authenticate } from '../middleware/auth.js';
@@ -36,6 +36,13 @@ function imapErrorHint(err: any, host?: string): string {
       `Connect the mailbox that receives your IndiaMART enquiry emails (for Gmail use imap.gmail.com, port 993, SSL on).`
     );
   }
+  if (/self signed|certificate|unauthorized|expired|unable to verify|tls|ssl|handshake/i.test(raw)) {
+    return (
+      `SSL/TLS Certificate error (${raw}). ` +
+      `The mail server's SSL certificate is untrusted or self-signed. ` +
+      `Please check "Allow Insecure SSL" in settings and try connecting again.`
+    );
+  }
   if (/timeout/i.test(raw)) {
     return `Connection timed out: ${raw}. Check the IMAP host/port (Gmail: imap.gmail.com:993) and try again.`;
   }
@@ -44,14 +51,47 @@ function imapErrorHint(err: any, host?: string): string {
 
 /**
  * Shared IMAP login test used by /connect and /setup (test-then-persist).
- * Never throws — always resolves with { ok, error?, folders? }.
+ * Never throws — always resolves with { ok, error?, folders?, allowInsecureTlsUsed? }.
  */
-function testImapConnection(opts: {
+async function testImapConnection(opts: {
   imapHost: string;
   imapPort?: number;
   email: string;
   password: string;
   useSSL?: boolean;
+  allowInsecureTls?: boolean;
+  timeoutMs?: number;
+}): Promise<{ ok: boolean; error?: any; folders?: string[]; allowInsecureTlsUsed?: boolean }> {
+  // First try with user preference
+  let res = await attemptImapConnect({
+    ...opts,
+    rejectUnauthorized: opts.allowInsecureTls ? false : true,
+  });
+
+  if (!res.ok) {
+    const errStr = String(res.error?.message || res.error || '');
+    // If strict TLS failed due to certificate / handshake / socket error, auto-retry with rejectUnauthorized: false
+    if (/self signed|certificate|unauthorized|expired|unable to verify|tls|ssl|handshake|socket/i.test(errStr)) {
+      console.warn(`[IMAP] Strict TLS failed for ${opts.email}@${opts.imapHost} (${errStr}). Retrying with insecure TLS allowed...`);
+      const retryRes = await attemptImapConnect({
+        ...opts,
+        rejectUnauthorized: false,
+      });
+      if (retryRes.ok) {
+        return { ...retryRes, allowInsecureTlsUsed: true };
+      }
+    }
+  }
+  return res;
+}
+
+function attemptImapConnect(opts: {
+  imapHost: string;
+  imapPort?: number;
+  email: string;
+  password: string;
+  useSSL?: boolean;
+  rejectUnauthorized?: boolean;
   timeoutMs?: number;
 }): Promise<{ ok: boolean; error?: any; folders?: string[] }> {
   const timeoutMs = opts.timeoutMs || 25000;
@@ -79,7 +119,7 @@ function testImapConnection(opts: {
           host: opts.imapHost,
           port: opts.imapPort || 993,
           tls: opts.useSSL !== false,
-          tlsOptions: tlsOptions(),
+          tlsOptions: imapTlsOptions(opts.imapHost, opts.rejectUnauthorized),
           connTimeout: Math.min(timeoutMs, 15000),
           authTimeout: Math.min(timeoutMs, 15000),
         });
@@ -111,6 +151,7 @@ router.post('/setup', authenticate, async (req: any, res: Response) => {
       email,
       password,
       useSSL = true,
+      allowInsecureTls = false,
       spreadsheetId,
       autoSync = false,
       syncInterval = 60, // minutes
@@ -134,6 +175,7 @@ router.post('/setup', authenticate, async (req: any, res: Response) => {
       email,
       password: cleanPassword,
       useSSL,
+      allowInsecureTls,
       timeoutMs: 25000,
     });
     if (!testResult.ok) {
@@ -151,6 +193,7 @@ router.post('/setup', authenticate, async (req: any, res: Response) => {
       email,
       password: encrypt(cleanPassword),
       useSSL,
+      allowInsecureTls: testResult.allowInsecureTlsUsed || allowInsecureTls || false,
       spreadsheetId,
       autoSync,
       syncInterval,
@@ -269,7 +312,7 @@ router.post('/debug-emails', authenticate, async (req: any, res: Response) => {
       host: config.imapHost || 'imap.gmail.com',
       port: config.imapPort || 993,
       tls: config.useSSL !== false,
-      tlsOptions: tlsOptions(),
+      tlsOptions: imapTlsOptions(config.imapHost || 'imap.gmail.com', config.allowInsecureTls === true ? false : undefined),
       connTimeout: 30000,
       authTimeout: 20000,
     });
@@ -400,7 +443,7 @@ router.post('/test-gmail', authenticate, async (req: any, res: Response) => {
       host: 'imap.gmail.com',
       port: 993,
       tls: true,
-      tlsOptions: tlsOptions(),
+      tlsOptions: imapTlsOptions('imap.gmail.com', config.allowInsecureTls === true ? false : undefined),
       connTimeout: 30000,
       authTimeout: 20000,
     });
@@ -989,7 +1032,7 @@ router.delete('/disconnect', authenticate, async (req: any, res: Response) => {
  */
 router.post('/connect', authenticate, async (req: any, res: Response) => {
   try {
-    const { imapHost, imapPort, email, password, useSSL = true } = req.body;
+    const { imapHost, imapPort, email, password, useSSL = true, allowInsecureTls = false } = req.body;
 
     if (!imapHost || !email || !password) {
       return res.status(400).json({
@@ -1005,6 +1048,7 @@ router.post('/connect', authenticate, async (req: any, res: Response) => {
       email,
       password: String(password).replace(/\s/g, ''),
       useSSL,
+      allowInsecureTls,
       timeoutMs: 25000,
     });
 

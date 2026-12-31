@@ -2,6 +2,7 @@ import { prisma } from '../db.js';
 import { LeadCaptureService } from './lead-capture.service.js';
 import { EmailLeadService } from './email-lead.service.js';
 import { simpleParser } from 'mailparser';
+import { imapTlsOptions } from '../utils/tls.js';
 
 /**
  * Gmail IMAP Service - Simple and Reliable
@@ -49,7 +50,7 @@ export class GmailIMAPService {
         host: 'imap.gmail.com',
         port: 993,
         tls: true,
-        tlsOptions: { rejectUnauthorized: false },
+        tlsOptions: imapTlsOptions('imap.gmail.com', false),
         connTimeout: 30000,
         authTimeout: 20000,
       });
