@@ -335,8 +335,9 @@ const SnapshotManager: React.FC = () => {
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const f = e.target.files?.[0];
       if (!f) return;
-      if (!f.name.endsWith('.json')) {
-        showError('Only JSON files are supported');
+      const fileNameLower = f.name.toLowerCase();
+      if (!fileNameLower.endsWith('.json') && !fileNameLower.endsWith('.txt')) {
+        showError('Please upload a valid .json or .txt file');
         return;
       }
       setImportFile(f);
@@ -344,9 +345,54 @@ const SnapshotManager: React.FC = () => {
       const reader = new FileReader();
       reader.onload = (ev) => {
         try {
-          const parsed = JSON.parse(ev.target?.result as string) as SnapshotPayload;
-          if (!parsed.version || !parsed.categories) {
-            showError('Invalid snapshot file format');
+          const rawText = ev.target?.result as string;
+          let parsed: any;
+          try {
+            parsed = JSON.parse(rawText);
+          } catch (jsonErr: any) {
+            showError(`Not a valid JSON file: ${jsonErr.message || 'Syntax error in JSON'}`);
+            return;
+          }
+
+          // Normalize payload if it's an array or custom format
+          let payload: SnapshotPayload;
+          if (Array.isArray(parsed)) {
+            payload = {
+              version: '1.0',
+              exportedAt: new Date().toISOString(),
+              exportedBy: 'Import',
+              categories: { contacts: parsed }
+            };
+          } else if (parsed && typeof parsed === 'object') {
+            if (!parsed.categories) {
+              // Check if keys match categories
+              const hasCategoryKeys = Object.keys(parsed).some(k => CATEGORIES.includes(k as any));
+              if (hasCategoryKeys) {
+                payload = {
+                  version: parsed.version || '1.0',
+                  exportedAt: parsed.exportedAt || new Date().toISOString(),
+                  exportedBy: parsed.exportedBy || 'Import',
+                  categories: parsed
+                };
+              } else {
+                // Wrap in contacts or items
+                payload = {
+                  version: '1.0',
+                  exportedAt: new Date().toISOString(),
+                  exportedBy: 'Import',
+                  categories: { contacts: [parsed] }
+                };
+              }
+            } else {
+              payload = parsed;
+            }
+          } else {
+            showError('Invalid snapshot file format — expected a JSON object or array.');
+            return;
+          }
+
+          if (!payload.categories) {
+            showError('Invalid snapshot file format — missing categories.');
             return;
           }
 
@@ -362,22 +408,22 @@ const SnapshotManager: React.FC = () => {
           };
 
           CATEGORIES.forEach((cat) => {
-            const items = parsed.categories[cat];
-            if (items && items.length > 0) {
+            const items = payload.categories[cat];
+            if (items && Array.isArray(items) && items.length > 0) {
               selected[cat] = true;
-              conflicts[cat] = items.map((item) => ({
-                name: item.name || item.id,
-                existing: itemExistsInLiveData(cat, item.name),
+              conflicts[cat] = items.map((item: any) => ({
+                name: item.name || item.id || 'Unnamed',
+                existing: itemExistsInLiveData(cat, item.name || item.id),
               }));
             }
           });
 
-          setImportPayload(parsed);
-          setImportPreview({ categories: parsed.categories, conflicts });
+          setImportPayload(payload);
+          setImportPreview({ categories: payload.categories, conflicts });
           setImportSelectAll(selected);
           setImportStep('preview');
-        } catch {
-          showError('Could not parse the JSON file. Make sure it is a valid snapshot.');
+        } catch (err: any) {
+          showError(`Could not parse the JSON file: ${err.message || 'Unknown error'}`);
         }
       };
       reader.readAsText(f);
